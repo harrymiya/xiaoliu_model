@@ -429,7 +429,7 @@ export class XiaoLiuDirector {
         if (isBlinking) {
             this.blinkTimer = Math.max(0, this.blinkTimer - dt);
         }
-        if (isBlinking || this.expr === "happy") {
+        if (isBlinking) {
             setEyesState(true, true);
         } else if (this.expr === "wink") {
             setEyesState(true, false);
@@ -445,12 +445,12 @@ export class XiaoLiuDirector {
         let browArch = 1.0;
 
         const visemeShapes = (v: XiaoLiuViseme): [number, number, number, number] => {
-            if (v === "a") { return [1.75, 0.96, 0.000, -0.007]; }
-            if (v === "o") { return [1.65, 0.72, -0.002, -0.006]; }
-            if (v === "e") { return [1.45, 1.16, 0.003, -0.004]; }
-            if (v === "i") { return [1.22, 1.24, 0.006, -0.001]; }
-            if (v === "u") { return [1.32, 0.66, -0.001, -0.003]; }
-            if (v === "m") { return [0.76, 0.95, 0.001, 0.000]; }
+            if (v === "a") { return [1.45, 0.98, 0.000, -0.004]; }
+            if (v === "o") { return [1.40, 0.78, 0.000, -0.003]; }
+            if (v === "e") { return [1.28, 1.08, 0.001, -0.002]; }
+            if (v === "i") { return [1.14, 1.14, 0.003, 0.000]; }
+            if (v === "u") { return [1.22, 0.74, 0.000, -0.002]; }
+            if (v === "m") { return [0.84, 0.96, 0.000, 0.000]; }
             return [1.0, 1.0, 0.0, 0.0];
         };
 
@@ -478,36 +478,37 @@ export class XiaoLiuDirector {
         }
 
         if (this.expr === "smile") {
-            mouthZ *= 1.20;
-            mouthY *= 1.15;
-            smileCurve += 0.007;
-            browArch = Math.max(browArch, 1.16);
+            mouthZ *= 1.12;
+            mouthY *= 1.08;
+            smileCurve += 0.0035;
+            browArch = Math.max(browArch, 1.12);
         } else if (this.expr === "happy") {
-            mouthZ *= 1.26;
-            mouthY = Math.max(mouthY, 1.65);
-            jawDrop = -0.005;
-            smileCurve += 0.009;
-            browArch = Math.max(browArch, 1.22);
+            mouthZ *= 1.16;
+            mouthY = Math.max(mouthY, 1.32);
+            jawDrop = -0.003;
+            smileCurve += 0.005;
+            browArch = Math.max(browArch, 1.18);
         } else if (this.expr === "wink") {
-            mouthZ *= 1.18;
-            mouthY *= 1.12;
-            smileCurve += 0.008;
-            browArch = Math.max(browArch, 1.14);
+            mouthZ *= 1.12;
+            mouthY *= 1.08;
+            smileCurve += 0.004;
+            browArch = Math.max(browArch, 1.12);
         } else if (this.expr === "surprised") {
-            mouthY = Math.max(mouthY, 1.85);
-            mouthZ *= 0.72;
-            jawDrop = -0.008;
-            browArch = Math.max(browArch, 1.34);
+            mouthY = Math.max(mouthY, 1.48);
+            mouthZ *= 0.78;
+            jawDrop = -0.005;
+            smileCurve = 0;
+            browArch = Math.max(browArch, 1.28);
         } else if (this.expr === "sad") {
-            mouthZ *= 0.90;
-            mouthY *= 0.88;
-            smileCurve = -0.007;
-            browArch = 0.84;
-        } else if (this.expr === "angry") {
             mouthZ *= 0.92;
-            mouthY *= 0.74;
-            smileCurve = -0.005;
-            browArch = 0.76;
+            mouthY *= 0.92;
+            smileCurve = -0.004;
+            browArch = 0.88;
+        } else if (this.expr === "angry") {
+            mouthZ *= 0.94;
+            mouthY *= 0.80;
+            smileCurve = -0.003;
+            browArch = 0.80;
         }
 
         // ONE shared displacement function applied identically at the lip boundary on BOTH
