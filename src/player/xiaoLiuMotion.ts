@@ -527,13 +527,15 @@ export class XiaoLiuDirector {
                     const rx = this.faceRest[i * 3];
                     const ry = this.faceRest[i * 3 + 1];
                     const rz = this.faceRest[i * 3 + 2];
-                    if (rx > 0.025 && ry > 0.635 && ry < 0.728 && Math.abs(rz) < 0.088) {
-                        // Weight = 1.0 right at the mouth rim, decaying smoothly into cheeks & chin.
+                    if (rx > 0.025 && ry > 0.635 && ry < 0.712 && Math.abs(rz) < 0.088) {
+                        // Weight = 1.0 right at the mouth rim, decaying smoothly into cheeks & chin,
+                        // and clamped strictly to 0 near the nose base so skin under the nose never tears open.
                         const distY = Math.max(0, Math.abs(ry - this.mouthCenterY) - 0.008);
                         const distZ = Math.max(0, Math.abs(rz) - 0.034);
-                        const d = Math.hypot(distY / 0.042, distZ / 0.048);
+                        const d = Math.hypot(distY / 0.040, distZ / 0.048);
                         const k = Math.max(0, 1 - d);
-                        const w = k * k * (3 - 2 * k);
+                        const noseGuard = Math.max(0, Math.min(1, (0.712 - ry) / 0.016));
+                        const w = k * k * (3 - 2 * k) * noseGuard;
                         const [mdy, mdz] = mouthDisp(ry, rz);
                         pos.setXYZ(i, rx, ry + mdy * w, rz + mdz * w);
                     } else {
