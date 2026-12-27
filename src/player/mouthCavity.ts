@@ -40,20 +40,21 @@ export function attachMouthInterior(model: Object3D, headBone: Object3D): MouthI
         side: DoubleSide,
     });
 
-    // Soft dark-burgundy inner mouth backing seated just behind tripo_part_35 (lips).
+    // Soft dark-burgundy inner mouth opening seated cleanly inside the lips (no teeth shown).
     const cavity = new Mesh(new SphereGeometry(0.028, 16, 12), matCavity);
-    cavity.scale.set(0.28, 0.36, 1.18);
-    cavity.position.set(0.118, 0.695, 0.0);
+    cavity.scale.set(0.32, 0.36, 1.05);
+    cavity.position.set(0.1235, 0.6945, 0.0);
     group.add(cavity);
 
-    // Clean cute upper teeth bar (rounded feel) tucked neatly under the upper lip.
+    // Keep teeth meshes in the group for future optional use, hidden by default.
     const upperTeeth = new Mesh(new BoxGeometry(0.008, 0.0075, 0.036), matTeeth);
-    upperTeeth.position.set(0.1235, 0.6985, 0.0);
+    upperTeeth.position.set(0.121, 0.6985, 0.0);
+    upperTeeth.visible = false;
     group.add(upperTeeth);
 
-    // Subtle lower teeth hint visible when wide open ("A" / "Wow").
     const lowerTeeth = new Mesh(new BoxGeometry(0.007, 0.005, 0.028), matTeeth);
-    lowerTeeth.position.set(0.1225, 0.6905, 0.0);
+    lowerTeeth.position.set(0.120, 0.6905, 0.0);
+    lowerTeeth.visible = false;
     group.add(lowerTeeth);
 
     model.add(group);
@@ -68,11 +69,11 @@ export function attachMouthInterior(model: Object3D, headBone: Object3D): MouthI
         group.visible = clamped > 0.08;
         if (!group.visible) { return; }
 
-        cavity.scale.set(0.28, 0.14 + clamped * 0.44, 0.92 * widthScale);
-        upperTeeth.visible = clamped > 0.14;
-        upperTeeth.scale.set(1, 0.75 + clamped * 0.45, Math.min(1.15, widthScale));
-        lowerTeeth.visible = clamped > 0.48;
-        lowerTeeth.position.y = 0.693 - clamped * 0.0065;
+        // Clean, cute dark-burgundy open mouth oval (no teeth) that opens clearly while talking.
+        cavity.scale.set(0.34, 0.16 + clamped * 0.56, 0.88 * widthScale);
+        cavity.position.y = 0.6955 - clamped * 0.004;
+        upperTeeth.visible = false;
+        lowerTeeth.visible = false;
     };
 
     return { group, upperTeeth, lowerTeeth, cavity, setOpenAmount };
