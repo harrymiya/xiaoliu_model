@@ -464,9 +464,9 @@ export class XiaoLiuDirector {
             const freq = isRun ? 10.5 : 5.6;
             const ph = t * freq;
             const swing = Math.sin(ph);
-            const legAmp = isRun ? 0.72 : 0.42;
-            const kneeAmp = isRun ? 0.95 : 0.45;
-            const armAmp = isRun ? 0.78 : 0.40;
+            const legAmp = isRun ? 0.68 : 0.28;
+            const kneeAmp = isRun ? 0.88 : 0.34;
+            const armAmp = isRun ? 0.72 : 0.30;
             const elbowBend = isRun ? 1.05 : 0.30;
             const lean = isRun ? 0.16 : 0.05;
             const bounce = Math.abs(Math.sin(ph)) * (isRun ? 0.032 : 0.010) * s;
@@ -634,27 +634,27 @@ export class XiaoLiuDirector {
                 if (q < 0.22) {
                     // Heel strike -> lowering to flat
                     const u = smooth(q / 0.22);
-                    hipAngle = 0.34 * (1 - u * 0.35);
+                    hipAngle = 0.22 * (1 - u * 0.35);
                     kneeAngle = 0.04 * (1 - u);
-                    ankleUp = 0.30 * (1 - u);
+                    ankleUp = 0.24 * (1 - u);
                 } else if (q < 0.50) {
                     // Weight-bearing flat foot -> rolling backward
                     const u = smooth((q - 0.22) / 0.28);
-                    hipAngle = 0.22 - u * 0.44;
-                    kneeAngle = 0.05 * Math.sin(u * Math.PI);
+                    hipAngle = 0.14 - u * 0.28;
+                    kneeAngle = 0.04 * Math.sin(u * Math.PI);
                     ankleDown = 0.0;
                 } else if (q < 0.74) {
                     // Heel lifts off, pushing forward from toes
                     const u = smooth((q - 0.50) / 0.24);
-                    hipAngle = -0.22 - u * 0.14;
-                    kneeAngle = u * 0.48;
-                    ankleDown = u * 0.38;
+                    hipAngle = -0.14 - u * 0.08;
+                    kneeAngle = u * 0.36;
+                    ankleDown = u * 0.30;
                 } else {
                     // Swing forward with knee bent into next heel strike
                     const u = smooth((q - 0.74) / 0.26);
-                    hipAngle = -0.36 + u * 0.70;
-                    kneeAngle = 0.48 * (1 - u);
-                    ankleUp = u * 0.30;
+                    hipAngle = -0.22 + u * 0.44;
+                    kneeAngle = 0.36 * (1 - u);
+                    ankleUp = u * 0.24;
                 }
                 if (hipAngle >= 0) {
                     this.bendWorld(upLeg, knee, legFwd, s * hipAngle);
