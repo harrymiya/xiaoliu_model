@@ -387,7 +387,6 @@ export class XiaoLiuDirector {
         const OUT_L = new Vector3(0.7, 0.3, 0.6);
         // Local model forward axis in world space (for side walk/run cycles).
         const moveDir = new Vector3(isLeft ? -1 : isRight ? 1 : 0, 0, isLeft || isRight ? 0 : 1);
-        const backDir = moveDir.clone().negate();
 
         if (this.current === "wave") {
             // Viewer-left arm = character's right arm: raise up & wave cheerfully.
@@ -459,55 +458,89 @@ export class XiaoLiuDirector {
             this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", FWD, s * 0.65);
             this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.1, 0.5, 0.85), s * 0.85);
             this.rotateWorldAxis("mixamorig:Head", axisX, s * (Math.abs(Math.sin(t * 3.4)) * 0.14 - 0.02));
-        } else if (isWalk || isRun) {
-            // Smooth procedural walk/run stride cycle facing left (-X) or right (+X).
-            const freq = isRun ? 10.5 : 5.6;
-            const ph = t * freq;
-            const swing = Math.sin(ph);
-            const legAmp = isRun ? 0.68 : 0.28;
-            const kneeAmp = isRun ? 0.88 : 0.34;
-            const armAmp = isRun ? 0.72 : 0.30;
-            const elbowBend = isRun ? 1.05 : 0.30;
-            const lean = isRun ? 0.16 : 0.05;
-            const bounce = Math.abs(Math.sin(ph)) * (isRun ? 0.032 : 0.010) * s;
+        } else if (isWalk || isRun || this.current === "stage_walk") {
+            // Unified 4-phase human gait cycle for Walk L/R, Run L/R, and Strut:
+            // Heel Strike (toes up) -> Foot Flat -> Heel-Off / Toe Push -> Knee-bent Swing.
+            const isStrut = this.current === "stage_walk";
+            const fwd = isStrut ? new Vector3(0, 0, 1) : moveDir;
+            const bck = fwd.clone().negate();
+            const toeDown = new Vector3(fwd.x * 0.66, -0.75, fwd.z * 0.66).normalize();
+            const rate = isRun ? 1.55 : isStrut ? 0.92 : 1.05;
+            const cycle = (t * rate) % 1.0;
+            const hipMax = isRun ? 0.38 : 0.22;
+            const kneeMax = isRun ? 0.62 : 0.36;
+            const ankleUpMax = isRun ? 0.28 : 0.22;
+            const ankleDownMax = isRun ? 0.42 : 0.28;
+            const armAmp = isRun ? 0.56 : 0.28;
+            const elbowBend = isRun ? 0.95 : 0.28;
+            const lean = isRun ? 0.14 : isStrut ? 0.0 : 0.04;
+            const bounce = Math.abs(Math.sin(cycle * Math.PI * 2)) * (isRun ? 0.026 : 0.011) * s;
 
+            const smooth = (u: number): number => {
+                const c = Math.max(0, Math.min(1, u));
+                return c * c * (3 - 2 * c);
+            };
+            const applyLeg = (upLeg: string, knee: string, foot: string, toe: string, p: number): void => {
+                const q = ((p % 1) + 1) % 1;
+                let hipAngle = 0;
+                let kneeAngle = 0;
+                let ankleUp = 0;
+                let ankleDown = 0;
+                if (q < 0.22) {
+                    const u = smooth(q / 0.22);
+                    hipAngle = hipMax * (1 - u * 0.35);
+                    kneeAngle = 0.04 * (1 - u);
+                    ankleUp = ankleUpMax * (1 - u);
+                } else if (q < 0.50) {
+                    const u = smooth((q - 0.22) / 0.28);
+                    hipAngle = hipMax * 0.65 - u * hipMax * 1.30;
+                    kneeAngle = 0.04 * Math.sin(u * Math.PI);
+                } else if (q < 0.74) {
+                    const u = smooth((q - 0.50) / 0.24);
+                    hipAngle = -hipMax * 0.65 - u * hipMax * 0.35;
+                    kneeAngle = u * kneeMax;
+                    ankleDown = u * ankleDownMax;
+                } else {
+                    const u = smooth((q - 0.74) / 0.26);
+                    hipAngle = -hipMax + u * hipMax * 2.0;
+                    kneeAngle = kneeMax * (1 - u);
+                    ankleUp = u * ankleUpMax;
+                }
+                if (hipAngle >= 0) {
+                    this.bendWorld(upLeg, knee, fwd, s * hipAngle);
+                } else {
+                    this.bendWorld(upLeg, knee, bck, s * -hipAngle);
+                }
+                if (kneeAngle > 0.005) {
+                    this.bendWorld(knee, foot, bck, s * kneeAngle);
+                }
+                if (ankleUp > 0.005) {
+                    this.bendWorld(foot, toe, UP, s * ankleUp);
+                } else if (ankleDown > 0.005) {
+                    this.bendWorld(foot, toe, toeDown, s * ankleDown);
+                }
+            };
+
+            const sway = Math.sin(cycle * Math.PI * 2);
             this.model.position.y = this.basePosY + bounce;
             this.model.updateMatrixWorld(true);
 
-            // Slight forward lean while walking/running.
-            this.rotateWorldAxis("mixamorig:Spine", axisZ, (isLeft ? 1 : -1) * lean * s);
-
-            // Alternating legs + knee bends.
-            if (swing >= 0) {
-                this.bendWorld("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", moveDir, s * swing * legAmp);
-                this.bendWorld("mixamorig:RightUpLeg", "mixamorig:RightLeg", backDir, s * swing * legAmp * 0.85);
-                this.bendWorld("mixamorig:LeftLeg", "mixamorig:LeftFoot", backDir, s * swing * kneeAmp * 0.55);
-                this.bendWorld("mixamorig:RightLeg", "mixamorig:RightFoot", backDir, s * swing * kneeAmp);
-                // Natural ankle articulation: left heel lifts slightly up, right toe pushes off down.
-                this.bendWorld("mixamorig:LeftFoot", "mixamorig:LeftToeBase", UP, s * swing * (isRun ? 0.28 : 0.18));
-                this.bendWorld("mixamorig:RightFoot", "mixamorig:RightToeBase", new Vector3(moveDir.x, -0.8, moveDir.z).normalize(), s * swing * (isRun ? 0.42 : 0.26));
+            if (isStrut) {
+                this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -sway * 0.06);
+                this.rotateWorldAxis("mixamorig:Spine", axisZ, s * sway * 0.02);
+                this.rotateWorldAxis("mixamorig:Head", axisY, s * sway * 0.05);
             } else {
-                const aSwing = -swing;
-                this.bendWorld("mixamorig:RightUpLeg", "mixamorig:RightLeg", moveDir, s * aSwing * legAmp);
-                this.bendWorld("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", backDir, s * aSwing * legAmp * 0.85);
-                this.bendWorld("mixamorig:RightLeg", "mixamorig:RightFoot", backDir, s * aSwing * kneeAmp * 0.55);
-                this.bendWorld("mixamorig:LeftLeg", "mixamorig:LeftFoot", backDir, s * aSwing * kneeAmp);
-                // Natural ankle articulation: right heel lifts slightly up, left toe pushes off down.
-                this.bendWorld("mixamorig:RightFoot", "mixamorig:RightToeBase", UP, s * aSwing * (isRun ? 0.28 : 0.18));
-                this.bendWorld("mixamorig:LeftFoot", "mixamorig:LeftToeBase", new Vector3(moveDir.x, -0.8, moveDir.z).normalize(), s * aSwing * (isRun ? 0.42 : 0.26));
+                this.rotateWorldAxis("mixamorig:Spine", axisZ, (isLeft ? 1 : -1) * lean * s);
             }
+
+            applyLeg("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot", "mixamorig:LeftToeBase", cycle);
+            applyLeg("mixamorig:RightUpLeg", "mixamorig:RightLeg", "mixamorig:RightFoot", "mixamorig:RightToeBase", cycle + 0.5);
 
             // Opposite arm swing + bent elbows.
-            if (swing >= 0) {
-                this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", moveDir, s * swing * armAmp);
-                this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", backDir, s * swing * armAmp * 0.85);
-            } else {
-                const aSwing = -swing;
-                this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", moveDir, s * aSwing * armAmp);
-                this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", backDir, s * aSwing * armAmp * 0.85);
-            }
-            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", moveDir, s * elbowBend);
-            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", moveDir, s * elbowBend);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", sway >= 0 ? fwd : bck, s * Math.abs(sway) * armAmp);
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", sway >= 0 ? bck : fwd, s * Math.abs(sway) * armAmp);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", fwd, s * elbowBend);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", fwd, s * elbowBend);
         } else if (this.current === "keynote_steeple") {
             // Steve Jobs classic poised founder "steeple" — forearms symmetrically angled inward before chest.
             this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.35, 0.08, 0.90), s * 0.62);
@@ -614,77 +647,6 @@ export class XiaoLiuDirector {
             this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.75, 0.45, 0.48), s * (0.85 - sway * 0.10));
             this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * 0.55);
             this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(0.55, 0.55, 0.62), s * 0.45);
-        } else if (this.current === "stage_walk") {
-            // Biomechanically accurate 4-phase forward walk facing audience:
-            // Heel Strike (toes up) -> Foot Flat -> Heel-Off / Toe Push -> Knee-bent Swing.
-            const cycle = (t * 0.92) % 1.0;
-            const legFwd = new Vector3(0, 0, 1);
-            const legBack = new Vector3(0, 0, -1);
-            const toeDown = new Vector3(0, -0.75, 0.66).normalize();
-            const smooth = (u: number): number => {
-                const c = Math.max(0, Math.min(1, u));
-                return c * c * (3 - 2 * c);
-            };
-            const applyLeg = (upLeg: string, knee: string, foot: string, toe: string, p: number): void => {
-                const q = ((p % 1) + 1) % 1;
-                let hipAngle = 0;
-                let kneeAngle = 0;
-                let ankleUp = 0;
-                let ankleDown = 0;
-                if (q < 0.22) {
-                    // Heel strike -> lowering to flat
-                    const u = smooth(q / 0.22);
-                    hipAngle = 0.22 * (1 - u * 0.35);
-                    kneeAngle = 0.04 * (1 - u);
-                    ankleUp = 0.24 * (1 - u);
-                } else if (q < 0.50) {
-                    // Weight-bearing flat foot -> rolling backward
-                    const u = smooth((q - 0.22) / 0.28);
-                    hipAngle = 0.14 - u * 0.28;
-                    kneeAngle = 0.04 * Math.sin(u * Math.PI);
-                    ankleDown = 0.0;
-                } else if (q < 0.74) {
-                    // Heel lifts off, pushing forward from toes
-                    const u = smooth((q - 0.50) / 0.24);
-                    hipAngle = -0.14 - u * 0.08;
-                    kneeAngle = u * 0.36;
-                    ankleDown = u * 0.30;
-                } else {
-                    // Swing forward with knee bent into next heel strike
-                    const u = smooth((q - 0.74) / 0.26);
-                    hipAngle = -0.22 + u * 0.44;
-                    kneeAngle = 0.36 * (1 - u);
-                    ankleUp = u * 0.24;
-                }
-                if (hipAngle >= 0) {
-                    this.bendWorld(upLeg, knee, legFwd, s * hipAngle);
-                } else {
-                    this.bendWorld(upLeg, knee, legBack, s * -hipAngle);
-                }
-                if (kneeAngle > 0.005) {
-                    this.bendWorld(knee, foot, legBack, s * kneeAngle);
-                }
-                if (ankleUp > 0.005) {
-                    this.bendWorld(foot, toe, UP, s * ankleUp);
-                } else if (ankleDown > 0.005) {
-                    this.bendWorld(foot, toe, toeDown, s * ankleDown);
-                }
-            };
-
-            const sway = Math.sin(cycle * Math.PI * 2);
-            this.model.position.y = this.basePosY + Math.abs(Math.sin(cycle * Math.PI * 2)) * 0.012 * s;
-            this.model.updateMatrixWorld(true);
-            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -sway * 0.06);
-            this.rotateWorldAxis("mixamorig:Spine", axisZ, s * sway * 0.02);
-            this.rotateWorldAxis("mixamorig:Head", axisY, s * sway * 0.05);
-
-            // Left and right legs are 180° out of phase.
-            applyLeg("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot", "mixamorig:LeftToeBase", cycle);
-            applyLeg("mixamorig:RightUpLeg", "mixamorig:RightLeg", "mixamorig:RightFoot", "mixamorig:RightToeBase", cycle + 0.5);
-
-            // Smooth opposite arm swing.
-            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", sway >= 0 ? legFwd : legBack, s * Math.abs(sway) * 0.28);
-            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", sway >= 0 ? legBack : legFwd, s * Math.abs(sway) * 0.28);
         } else if (this.current === "curtain_call") {
             // Concert encore finale — sweeping open arms to soak in applause, warm appreciative bow.
             const sweep = Math.sin(t * 1.4) * 0.08;
@@ -735,12 +697,12 @@ export class XiaoLiuDirector {
         let browArch = 1.0;
 
         const visemeShapes = (v: XiaoLiuViseme): [number, number, number, number] => {
-            if (v === "a") { return [1.45, 0.98, 0.000, -0.004]; }
-            if (v === "o") { return [1.40, 0.78, 0.000, -0.003]; }
-            if (v === "e") { return [1.28, 1.08, 0.001, -0.002]; }
-            if (v === "i") { return [1.14, 1.14, 0.003, 0.000]; }
-            if (v === "u") { return [1.22, 0.74, 0.000, -0.002]; }
-            if (v === "m") { return [0.84, 0.96, 0.000, 0.000]; }
+            if (v === "a") { return [1.28, 0.99, 0.000, -0.0025]; }
+            if (v === "o") { return [1.24, 0.84, 0.000, -0.0020]; }
+            if (v === "e") { return [1.18, 1.05, 0.0005, -0.0015]; }
+            if (v === "i") { return [1.08, 1.08, 0.0010, 0.0000]; }
+            if (v === "u") { return [1.14, 0.82, 0.000, -0.0015]; }
+            if (v === "m") { return [0.90, 0.97, 0.000, 0.0000]; }
             return [1.0, 1.0, 0.0, 0.0];
         };
 
