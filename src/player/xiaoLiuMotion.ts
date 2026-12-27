@@ -17,7 +17,11 @@ export type XiaoLiuAction =
     | "shrug"
     | "thumbs_up"
     | "heart"
-    | "dance";
+    | "dance"
+    | "walk_left"
+    | "walk_right"
+    | "run_left"
+    | "run_right";
 
 export type XiaoLiuExpression = "neutral" | "smile" | "happy" | "wink" | "surprised" | "sad" | "angry";
 export type XiaoLiuViseme = "rest" | "a" | "o" | "e" | "u" | "i" | "m";
@@ -53,6 +57,10 @@ const ACTION_LIST: { id: XiaoLiuAction; label: string }[] = [
     { id: "thumbs_up", label: "Like" },
     { id: "heart", label: "Love" },
     { id: "dance", label: "Dance" },
+    { id: "walk_left", label: "Walk L" },
+    { id: "walk_right", label: "Walk R" },
+    { id: "run_left", label: "Run L" },
+    { id: "run_right", label: "Run R" },
 ];
 
 /**
@@ -77,6 +85,9 @@ export class XiaoLiuDirector {
     private autoBlink = 3.2;
     private actionTime = 0;
     private clock = 0;
+    private baseYaw = -Math.PI / 2;
+    private basePosY = 0;
+    private curYaw = -Math.PI / 2;
     private mouthMesh: Mesh | undefined;
     private mouthInterior: MouthInterior | undefined;
     private faceMesh: Mesh | undefined;
@@ -117,7 +128,16 @@ export class XiaoLiuDirector {
             "mixamorig:RightArm",
             "mixamorig:RightForeArm",
             "mixamorig:RightHand",
+            "mixamorig:LeftUpLeg",
+            "mixamorig:LeftLeg",
+            "mixamorig:LeftFoot",
+            "mixamorig:RightUpLeg",
+            "mixamorig:RightLeg",
+            "mixamorig:RightFoot",
         ];
+        this.baseYaw = model.rotation.y;
+        this.curYaw = model.rotation.y;
+        this.basePosY = model.position.y;
         for (const n of names) {
             const b = model.getObjectByName(n);
             if (b !== undefined) {
@@ -303,6 +323,18 @@ export class XiaoLiuDirector {
         const blend = Math.min(1, a / 0.44);
         const s = Easing.CubicInOut(blend);
 
+        // Smoothly turn character to face walk/run direction (-X left, +X right), or back to front (+Z).
+        const isLeft = this.current === "walk_left" || this.current === "run_left";
+        const isRight = this.current === "walk_right" || this.current === "run_right";
+        const isRun = this.current === "run_left" || this.current === "run_right";
+        const isWalk = this.current === "walk_left" || this.current === "walk_right";
+        const targetYaw = isLeft ? Math.PI : isRight ? 0 : this.baseYaw;
+        this.curYaw += (targetYaw - this.curYaw) * Math.min(1, dt * 8.5);
+        this.model.rotation.y = this.curYaw;
+        // Reset vertical bounce smoothly when idle.
+        this.model.position.y = this.basePosY;
+        this.model.updateMatrixWorld(true);
+
         this.resetBones();
 
         // Subtle living breathing sway in every state.
@@ -316,6 +348,9 @@ export class XiaoLiuDirector {
         const FWD = new Vector3(0, 0, 1);
         const OUT_R = new Vector3(-0.7, 0.3, 0.6);
         const OUT_L = new Vector3(0.7, 0.3, 0.6);
+        // Local model forward axis in world space (for side walk/run cycles).
+        const moveDir = new Vector3(isLeft ? -1 : isRight ? 1 : 0, 0, isLeft || isRight ? 0 : 1);
+        const backDir = moveDir.clone().negate();
 
         if (this.current === "wave") {
             // Viewer-left arm = character's right arm: raise up & wave cheerfully.
@@ -405,6 +440,49 @@ export class XiaoLiuDirector {
             this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * (0.65 - sway * 0.38));
             this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * (0.65 + Math.cos(t * 4.4) * 0.35));
             this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", UP, s * (0.65 - Math.cos(t * 4.4) * 0.35));
+        } else if (isWalk || isRun) {
+            // Smooth procedural walk/run stride cycle facing left (-X) or right (+X).
+            const freq = isRun ? 10.5 : 5.6;
+            const ph = t * freq;
+            const swing = Math.sin(ph);
+            const legAmp = isRun ? 0.72 : 0.42;
+            const kneeAmp = isRun ? 0.95 : 0.45;
+            const armAmp = isRun ? 0.78 : 0.40;
+            const elbowBend = isRun ? 1.05 : 0.30;
+            const lean = isRun ? 0.16 : 0.05;
+            const bounce = Math.abs(Math.sin(ph)) * (isRun ? 0.032 : 0.010) * s;
+
+            this.model.position.y = this.basePosY + bounce;
+            this.model.updateMatrixWorld(true);
+
+            // Slight forward lean while walking/running.
+            this.rotateWorldAxis("mixamorig:Spine", axisZ, (isLeft ? 1 : -1) * lean * s);
+
+            // Alternating legs + knee bends.
+            if (swing >= 0) {
+                this.bendWorld("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", moveDir, s * swing * legAmp);
+                this.bendWorld("mixamorig:RightUpLeg", "mixamorig:RightLeg", backDir, s * swing * legAmp * 0.85);
+                this.bendWorld("mixamorig:LeftLeg", "mixamorig:LeftFoot", backDir, s * swing * kneeAmp * 0.55);
+                this.bendWorld("mixamorig:RightLeg", "mixamorig:RightFoot", backDir, s * swing * kneeAmp);
+            } else {
+                const aSwing = -swing;
+                this.bendWorld("mixamorig:RightUpLeg", "mixamorig:RightLeg", moveDir, s * aSwing * legAmp);
+                this.bendWorld("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", backDir, s * aSwing * legAmp * 0.85);
+                this.bendWorld("mixamorig:RightLeg", "mixamorig:RightFoot", backDir, s * aSwing * kneeAmp * 0.55);
+                this.bendWorld("mixamorig:LeftLeg", "mixamorig:LeftFoot", backDir, s * aSwing * kneeAmp);
+            }
+
+            // Opposite arm swing + bent elbows.
+            if (swing >= 0) {
+                this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", moveDir, s * swing * armAmp);
+                this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", backDir, s * swing * armAmp * 0.85);
+            } else {
+                const aSwing = -swing;
+                this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", moveDir, s * aSwing * armAmp);
+                this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", backDir, s * aSwing * armAmp * 0.85);
+            }
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", moveDir, s * elbowBend);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", moveDir, s * elbowBend);
         }
 
         // Smoothly tween-slerp every bone from the snapshot pose into the target pose during action transitions.
