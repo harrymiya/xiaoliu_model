@@ -17,6 +17,7 @@ export type XiaoLiuAction =
     | "shrug"
     | "thumbs_up"
     | "dance"
+    | "kpop_dance"
     | "walk_left"
     | "walk_right"
     | "run_left"
@@ -55,6 +56,7 @@ const ACTION_LIST: { id: XiaoLiuAction; label: string }[] = [
     { id: "shrug", label: "Shrug" },
     { id: "thumbs_up", label: "Like" },
     { id: "dance", label: "Dance" },
+    { id: "kpop_dance", label: "K-Pop 30s" },
     { id: "walk_left", label: "Walk L" },
     { id: "walk_right", label: "Walk R" },
     { id: "run_left", label: "Run L" },
@@ -431,6 +433,106 @@ export class XiaoLiuDirector {
             this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * (0.65 - sway * 0.38));
             this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * (0.65 + Math.cos(t * 4.4) * 0.35));
             this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", UP, s * (0.65 - Math.cos(t * 4.4) * 0.35));
+        } else if (this.current === "kpop_dance") {
+            // Full 30-second 6-section K-pop choreography (hands, arms, torso, head, legs, knees, bounce).
+            const dT = this.actionTime % 30.0;
+            const sec = Math.floor(dT / 5.0);
+            const bpm = 124;
+            const beat = dT * (bpm / 60) * Math.PI * 2;
+            const hBeat = beat * 0.5;
+            const sway = Math.sin(hBeat);
+            const bounce = Math.abs(Math.sin(beat * 0.5)) * 0.026 * s;
+            const altPos = Math.max(0, sway);
+            const altNeg = Math.max(0, -sway);
+
+            this.model.position.y = this.basePosY + bounce;
+            this.model.updateMatrixWorld(true);
+
+            // Base rhythmic K-pop lower-body groove (steps & knees) for every section.
+            const legFwd = new Vector3(0, 0, 1);
+            const legBack = new Vector3(0, 0, -1);
+            const legOutR = new Vector3(-0.7, 0, 0.7).normalize();
+            const legOutL = new Vector3(0.7, 0, 0.7).normalize();
+
+            if (sec === 0) {
+                // 0-5s: Intro groove — side step taps + crisp shoulder pop.
+                this.rotateWorldAxis("mixamorig:Spine", axisZ, s * sway * 0.09);
+                this.rotateWorldAxis("mixamorig:Head", axisY, s * -sway * 0.14);
+                this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", OUT_R, s * (0.45 + altPos * 0.45));
+                this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * (0.45 + altNeg * 0.45));
+                this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", FWD, s * 0.80);
+                this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", FWD, s * 0.80);
+                this.bendWorld("mixamorig:RightUpLeg", "mixamorig:RightLeg", legOutR, s * altPos * 0.30);
+                this.bendWorld("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", legOutL, s * altNeg * 0.30);
+                this.bendWorld("mixamorig:RightLeg", "mixamorig:RightFoot", legBack, s * altPos * 0.42);
+                this.bendWorld("mixamorig:LeftLeg", "mixamorig:LeftFoot", legBack, s * altNeg * 0.42);
+            } else if (sec === 1) {
+                // 5-10s: Alternating sharp arm hits & torso twist.
+                const hitR = Math.max(0, Math.sin(beat));
+                const hitL = Math.max(0, -Math.sin(beat));
+                this.rotateWorldAxis("mixamorig:Spine1", axisY, s * Math.sin(beat) * 0.22);
+                this.rotateWorldAxis("mixamorig:Head", axisY, s * -Math.sin(beat) * 0.16);
+                this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.35, 0.25, 0.9), s * (0.45 + hitR * 0.85));
+                this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.35, 0.25, 0.9), s * (0.45 + hitL * 0.85));
+                this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * (0.4 + hitL * 0.65));
+                this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", UP, s * (0.4 + hitR * 0.65));
+                this.bendWorld("mixamorig:RightUpLeg", "mixamorig:RightLeg", legFwd, s * hitR * 0.34);
+                this.bendWorld("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", legFwd, s * hitL * 0.34);
+                this.bendWorld("mixamorig:RightLeg", "mixamorig:RightFoot", legBack, s * hitR * 0.48);
+                this.bendWorld("mixamorig:LeftLeg", "mixamorig:LeftFoot", legBack, s * hitL * 0.48);
+            } else if (sec === 2) {
+                // 10-15s: High overhead V-reaches + crisp alternating knee kicks.
+                this.rotateWorldAxis("mixamorig:Spine", axisZ, s * sway * 0.12);
+                this.rotateWorldAxis("mixamorig:Head", axisZ, s * -sway * 0.10);
+                this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.45, 0.85, 0.25), s * (0.75 + altPos * 0.72));
+                this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.45, 0.85, 0.25), s * (0.75 + altNeg * 0.72));
+                this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * (0.55 + altPos * 0.55));
+                this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", UP, s * (0.55 + altNeg * 0.55));
+                this.bendWorld("mixamorig:RightUpLeg", "mixamorig:RightLeg", legFwd, s * altPos * 0.44);
+                this.bendWorld("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", legFwd, s * altNeg * 0.44);
+                this.bendWorld("mixamorig:RightLeg", "mixamorig:RightFoot", legBack, s * altPos * 0.62);
+                this.bendWorld("mixamorig:LeftLeg", "mixamorig:LeftFoot", legBack, s * altNeg * 0.62);
+            } else if (sec === 3) {
+                // 15-20s: Sleek point & slide groove (one arm extended forward/out, hip shift).
+                this.rotateWorldAxis("mixamorig:Spine1", axisY, s * sway * 0.24);
+                this.rotateWorldAxis("mixamorig:Spine", axisZ, s * -sway * 0.08);
+                this.rotateWorldAxis("mixamorig:Head", axisY, s * -sway * 0.18);
+                this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.25, 0.25, 0.94), s * (0.4 + altPos * 0.92));
+                this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.25, 0.25, 0.94), s * (0.4 + altNeg * 0.92));
+                this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * altNeg * 0.95);
+                this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", UP, s * altPos * 0.95);
+                this.bendWorld("mixamorig:RightUpLeg", "mixamorig:RightLeg", legOutR, s * altPos * 0.38);
+                this.bendWorld("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", legOutL, s * altNeg * 0.38);
+                this.bendWorld("mixamorig:RightLeg", "mixamorig:RightFoot", legBack, s * altPos * 0.48);
+                this.bendWorld("mixamorig:LeftLeg", "mixamorig:LeftFoot", legBack, s * altNeg * 0.48);
+            } else if (sec === 4) {
+                // 20-25s: High-energy double-arm chorus pump & dynamic leg bounce.
+                const pump = Math.sin(beat) * 0.5 + 0.5;
+                this.rotateWorldAxis("mixamorig:Spine", axisX, s * (0.04 - pump * 0.10));
+                this.rotateWorldAxis("mixamorig:Head", axisX, s * Math.sin(beat) * 0.09);
+                this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", OUT_R, s * (0.65 + pump * 0.72));
+                this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * (0.65 + pump * 0.72));
+                this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * (0.70 + pump * 0.55));
+                this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", UP, s * (0.70 + pump * 0.55));
+                this.bendWorld("mixamorig:RightUpLeg", "mixamorig:RightLeg", legFwd, s * altPos * 0.50);
+                this.bendWorld("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", legFwd, s * altNeg * 0.50);
+                this.bendWorld("mixamorig:RightLeg", "mixamorig:RightFoot", legBack, s * (0.20 + altPos * 0.65));
+                this.bendWorld("mixamorig:LeftLeg", "mixamorig:LeftFoot", legBack, s * (0.20 + altNeg * 0.65));
+            } else {
+                // 25-30s: Smooth sweep into confident K-pop ending pose.
+                const endT = Math.min(1, (dT - 25.0) / 2.2);
+                const ek = Easing.BackOut(endT);
+                this.rotateWorldAxis("mixamorig:Spine1", axisY, s * ek * -0.18);
+                this.rotateWorldAxis("mixamorig:Spine", axisZ, s * ek * 0.07);
+                this.rotateWorldAxis("mixamorig:Head", axisZ, s * ek * -0.11);
+                this.rotateWorldAxis("mixamorig:Head", axisY, s * ek * 0.16);
+                this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.55, 0.75, 0.35), s * ek * 1.25);
+                this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * ek * 0.70);
+                this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.65, 0.10, 0.70), s * ek * 0.52);
+                this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", FWD, s * ek * 0.65);
+                this.bendWorld("mixamorig:RightUpLeg", "mixamorig:RightLeg", legOutR, s * ek * 0.24);
+                this.bendWorld("mixamorig:LeftLeg", "mixamorig:LeftFoot", legBack, s * ek * 0.28);
+            }
         } else if (isWalk || isRun) {
             // Smooth procedural walk/run stride cycle facing left (-X) or right (+X).
             const freq = isRun ? 10.5 : 5.6;
