@@ -153,9 +153,11 @@ export class XiaoLiuDirector {
             "mixamorig:LeftUpLeg",
             "mixamorig:LeftLeg",
             "mixamorig:LeftFoot",
+            "mixamorig:LeftToeBase",
             "mixamorig:RightUpLeg",
             "mixamorig:RightLeg",
             "mixamorig:RightFoot",
+            "mixamorig:RightToeBase",
         ];
         this.baseYaw = model.rotation.y;
         this.curYaw = model.rotation.y;
@@ -375,6 +377,10 @@ export class XiaoLiuDirector {
         this.rotateWorldAxis("mixamorig:Spine1", axisX, Math.sin(t * 2.0) * 0.018);
         this.rotateWorldAxis("mixamorig:Head", axisY, Math.sin(t * 0.9) * 0.04);
 
+        // Correct slight toe-out (duck-foot) subtly on both feet so shoes track parallel forward.
+        this.rotateWorldAxis("mixamorig:LeftFoot", axisY, -0.18);
+        this.rotateWorldAxis("mixamorig:RightFoot", axisY, 0.18);
+
         const UP = new Vector3(0, 1, 0);
         const FWD = new Vector3(0, 0, 1);
         const OUT_R = new Vector3(-0.7, 0.3, 0.6);
@@ -477,12 +483,18 @@ export class XiaoLiuDirector {
                 this.bendWorld("mixamorig:RightUpLeg", "mixamorig:RightLeg", backDir, s * swing * legAmp * 0.85);
                 this.bendWorld("mixamorig:LeftLeg", "mixamorig:LeftFoot", backDir, s * swing * kneeAmp * 0.55);
                 this.bendWorld("mixamorig:RightLeg", "mixamorig:RightFoot", backDir, s * swing * kneeAmp);
+                // Natural ankle articulation: left heel lifts slightly up, right toe pushes off down.
+                this.bendWorld("mixamorig:LeftFoot", "mixamorig:LeftToeBase", UP, s * swing * (isRun ? 0.28 : 0.18));
+                this.bendWorld("mixamorig:RightFoot", "mixamorig:RightToeBase", new Vector3(moveDir.x, -0.8, moveDir.z).normalize(), s * swing * (isRun ? 0.42 : 0.26));
             } else {
                 const aSwing = -swing;
                 this.bendWorld("mixamorig:RightUpLeg", "mixamorig:RightLeg", moveDir, s * aSwing * legAmp);
                 this.bendWorld("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", backDir, s * aSwing * legAmp * 0.85);
                 this.bendWorld("mixamorig:RightLeg", "mixamorig:RightFoot", backDir, s * aSwing * kneeAmp * 0.55);
                 this.bendWorld("mixamorig:LeftLeg", "mixamorig:LeftFoot", backDir, s * aSwing * kneeAmp);
+                // Natural ankle articulation: right heel lifts slightly up, left toe pushes off down.
+                this.bendWorld("mixamorig:RightFoot", "mixamorig:RightToeBase", UP, s * aSwing * (isRun ? 0.28 : 0.18));
+                this.bendWorld("mixamorig:LeftFoot", "mixamorig:LeftToeBase", new Vector3(moveDir.x, -0.8, moveDir.z).normalize(), s * aSwing * (isRun ? 0.42 : 0.26));
             }
 
             // Opposite arm swing + bent elbows.
@@ -617,6 +629,9 @@ export class XiaoLiuDirector {
             this.bendWorld("mixamorig:RightUpLeg", "mixamorig:RightLeg", swing >= 0 ? legBack : legFwd, s * Math.abs(swing) * 0.34);
             this.bendWorld("mixamorig:LeftLeg", "mixamorig:LeftFoot", legBack, s * Math.max(0, -swing) * 0.40);
             this.bendWorld("mixamorig:RightLeg", "mixamorig:RightFoot", legBack, s * Math.max(0, swing) * 0.40);
+            // Smooth heel-to-toe ankle flex during stage strut.
+            this.bendWorld("mixamorig:LeftFoot", "mixamorig:LeftToeBase", swing >= 0 ? UP : new Vector3(0, -0.7, 0.7).normalize(), s * Math.abs(swing) * 0.22);
+            this.bendWorld("mixamorig:RightFoot", "mixamorig:RightToeBase", swing >= 0 ? new Vector3(0, -0.7, 0.7).normalize() : UP, s * Math.abs(swing) * 0.22);
             this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", swing >= 0 ? legFwd : legBack, s * Math.abs(swing) * 0.30);
             this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", swing >= 0 ? legBack : legFwd, s * Math.abs(swing) * 0.30);
         } else if (this.current === "curtain_call") {

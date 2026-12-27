@@ -173,11 +173,11 @@ if (headBone !== undefined) {
     headBone.attach(noseBacking);
 }
 
-// Relax arms closer to the body to match the reference stance, bend forearms slightly, and curl fingers naturally.
+// Relax arms closer to the thighs to match the reference stance, bend forearms slightly, and curl fingers naturally.
 const leftArm = model.getObjectByName("mixamorig:LeftArm");
 const rightArm = model.getObjectByName("mixamorig:RightArm");
-if (leftArm !== undefined) { leftArm.rotation.x = -1.30; }
-if (rightArm !== undefined) { rightArm.rotation.x = -1.30; }
+if (leftArm !== undefined) { leftArm.rotation.x = -1.40; }
+if (rightArm !== undefined) { rightArm.rotation.x = -1.40; }
 
 // Bend a bone in WORLD space so its child swings toward `target` — independent of each bone's local axes (no twisted "broken" joints).
 const tmpA = new Vector3(), tmpB = new Vector3(), tmpAxis = new Vector3();
