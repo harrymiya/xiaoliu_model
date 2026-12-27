@@ -111,14 +111,14 @@ function createClosedEyeTexture(): DataTexture {
             let r = 255;
             let g = 202;
             let b = 180;
-            // Smooth gentle downward-curved dark-brown closed eyelid lash line
-            const curveY = 0.44 + Math.pow((u - 0.5) * 2.0, 2) * 0.09;
+            // Smooth downward-curved dark-brown closed eyelid lash line spanning full eye width corner-to-corner.
+            const curveY = 0.44 + Math.pow((u - 0.5) * 2.0, 2) * 0.08;
             const d = Math.abs(v - curveY);
-            if (d < 0.048 && u > 0.14 && u < 0.86) {
-                const k = Math.max(0, Math.min(1, (0.048 - d) / 0.016));
-                r = r * (1 - k) + 38 * k;
-                g = g * (1 - k) + 24 * k;
-                b = b * (1 - k) + 20 * k;
+            if (d < 0.056) {
+                const k = Math.max(0, Math.min(1, (0.056 - d) / 0.018));
+                r = r * (1 - k) + 34 * k;
+                g = g * (1 - k) + 22 * k;
+                b = b * (1 - k) + 18 * k;
             }
             const idx = (py * size + px) * 4;
             data[idx] = Math.round(r);

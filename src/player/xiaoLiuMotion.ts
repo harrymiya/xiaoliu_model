@@ -1,6 +1,7 @@
 import { Mesh, Object3D, Quaternion, Vector3 } from "three";
 import { setEyesState } from "./cleanEye";
 import { attachMouthInterior, MouthInterior } from "./mouthCavity";
+import { Easing } from "./tween";
 
 export type XiaoLiuAction =
     | "idle"
@@ -66,6 +67,7 @@ export class XiaoLiuDirector {
     private readonly model: Object3D;
     private readonly onChange?: () => void;
     private readonly restQuat = new Map<string, Quaternion>();
+    private readonly prevQuat = new Map<string, Quaternion>();
     private readonly bones = new Map<string, Object3D>();
 
     private current: XiaoLiuAction = "idle";
@@ -195,6 +197,10 @@ export class XiaoLiuDirector {
             this.seqTimer = 0;
         }
         if (this.current === name) { return; }
+        // Snapshot the current bone pose so Tween easing blends smoothly into the new action (zero snapping!).
+        for (const [bName, bone] of this.bones.entries()) {
+            this.prevQuat.set(bName, bone.quaternion.clone());
+        }
         this.current = name;
         this.actionTime = 0;
         this.onChange?.();
@@ -294,8 +300,8 @@ export class XiaoLiuDirector {
 
         const t = this.clock;
         const a = this.actionTime;
-        const blend = Math.min(1, a / 0.35);
-        const s = blend * blend * (3 - 2 * blend);
+        const blend = Math.min(1, a / 0.44);
+        const s = Easing.CubicInOut(blend);
 
         this.resetBones();
 
@@ -399,6 +405,18 @@ export class XiaoLiuDirector {
             this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * (0.65 - sway * 0.38));
             this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * (0.65 + Math.cos(t * 4.4) * 0.35));
             this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", UP, s * (0.65 - Math.cos(t * 4.4) * 0.35));
+        }
+
+        // Smoothly tween-slerp every bone from the snapshot pose into the target pose during action transitions.
+        if (blend < 1) {
+            const k = Easing.CubicInOut(blend);
+            for (const [bName, bone] of this.bones.entries()) {
+                const pq = this.prevQuat.get(bName);
+                if (pq !== undefined) {
+                    bone.quaternion.slerpQuaternions(pq, bone.quaternion.clone(), k);
+                }
+            }
+            this.model.updateMatrixWorld(true);
         }
 
         // Real-time blink & expression eye states (zero flicker, locked to Head bone!).
