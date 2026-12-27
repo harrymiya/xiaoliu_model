@@ -209,3 +209,26 @@ export function seatNoseRoot(mesh: Mesh): void {
     }
     pos.needsUpdate = true;
 }
+
+/**
+ * Seats both ear meshes (`tripo_part_12` / `tripo_part_14`) slightly deeper inward
+ * toward the cheeks along their inner root rim so no thin gap shows from front or side.
+ */
+export function seatEarRoots(mesh: Mesh): void {
+    mesh.geometry = mesh.geometry.clone();
+    const pos = mesh.geometry.getAttribute("position");
+    if (pos === undefined) { return; }
+    let cz = 0;
+    for (let i = 0; i < pos.count; i++) { cz += pos.getZ(i); }
+    cz /= Math.max(1, pos.count);
+    const side = cz >= 0 ? 1 : -1;
+    for (let i = 0; i < pos.count; i++) {
+        const z = pos.getZ(i);
+        // Pull the inner half of each ear gently toward the head center to seal the cheek seam.
+        if (side * z < side * cz + 0.014) {
+            const k = Math.max(0, Math.min(1, (side * cz + 0.014 - side * z) / 0.026));
+            pos.setZ(i, z - side * k * 0.011);
+        }
+    }
+    pos.needsUpdate = true;
+}

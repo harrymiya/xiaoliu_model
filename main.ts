@@ -18,7 +18,7 @@ import {
     Vector3,
 } from "three";
 import { assets, input, renderer, scene } from "clay";
-import { applyRosyFace, applyStripedTie, seatNoseRoot } from "./src/player/cleanDetails";
+import { applyRosyFace, applyStripedTie, seatEarRoots, seatNoseRoot } from "./src/player/cleanDetails";
 import { applyCleanEye } from "./src/player/cleanEye";
 import { stitchSuitShoulders } from "./src/player/stitchShoulders";
 import { CameraRig, XiaoLiuDirector } from "./src/player/xiaoLiuMotion";
@@ -140,6 +140,8 @@ model.traverse((o: Object3D): void => {
                 }
                 o.castShadow = false;
                 o.receiveShadow = false;
+            } else if (o.name === "tripo_part_12" || o.name === "tripo_part_14") {
+                seatEarRoots(o);
             }
         }
         if (o instanceof SkinnedMesh) {

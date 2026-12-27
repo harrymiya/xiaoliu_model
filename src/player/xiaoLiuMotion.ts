@@ -578,15 +578,17 @@ export class XiaoLiuDirector {
             smileCurve = 0;
             browArch = Math.max(browArch, 1.28);
         } else if (this.expr === "sad") {
-            mouthZ *= 0.92;
-            mouthY *= 0.92;
-            smileCurve = -0.004;
-            browArch = 0.88;
+            mouthZ *= 0.86;
+            mouthY *= 0.90;
+            smileCurve = -0.011;
+            browArch = 0.84;
+            this.rotateWorldAxis("mixamorig:Head", axisX, 0.14);
         } else if (this.expr === "angry") {
-            mouthZ *= 0.94;
-            mouthY *= 0.80;
-            smileCurve = -0.003;
-            browArch = 0.80;
+            mouthZ *= 0.90;
+            mouthY *= 0.68;
+            smileCurve = -0.008;
+            browArch = 0.72;
+            this.rotateWorldAxis("mixamorig:Head", axisX, 0.08);
         }
 
         // ONE shared displacement function applied identically at the lip boundary on BOTH
@@ -648,13 +650,18 @@ export class XiaoLiuDirector {
                 : 0;
             this.mouthInterior.setOpenAmount(openAmt, mouthZ);
         }
+        // Slant eyebrows clearly for Sad (/ \) and Angry (\ /) while keeping them seated over the forehead cutout.
+        const browSlant = this.expr === "sad" ? -0.22 : this.expr === "angry" ? 0.24 : 0;
         if (this.browL !== undefined && this.browLRest !== undefined) {
             const pos = this.browL.geometry.getAttribute("position");
             if (pos !== undefined) {
                 const baseY = 0.790;
                 for (let i = 0; i < pos.count; i++) {
                     const ry = this.browLRest[i * 3 + 1];
-                    pos.setY(i, baseY + Math.max(0, ry - baseY) * browArch + Math.min(0, ry - baseY));
+                    const rz = this.browLRest[i * 3 + 2];
+                    const inner = Math.max(0, Math.min(1, (0.085 - Math.abs(rz)) / 0.060));
+                    const slantDy = (inner - 0.5) * 0.018 * -browSlant;
+                    pos.setY(i, baseY + Math.max(0, ry - baseY) * browArch + Math.min(0, ry - baseY) + slantDy);
                 }
                 pos.needsUpdate = true;
             }
@@ -665,7 +672,10 @@ export class XiaoLiuDirector {
                 const baseY = 0.790;
                 for (let i = 0; i < pos.count; i++) {
                     const ry = this.browRRest[i * 3 + 1];
-                    pos.setY(i, baseY + Math.max(0, ry - baseY) * browArch + Math.min(0, ry - baseY));
+                    const rz = this.browRRest[i * 3 + 2];
+                    const inner = Math.max(0, Math.min(1, (0.085 - Math.abs(rz)) / 0.060));
+                    const slantDy = (inner - 0.5) * 0.018 * -browSlant;
+                    pos.setY(i, baseY + Math.max(0, ry - baseY) * browArch + Math.min(0, ry - baseY) + slantDy);
                 }
                 pos.needsUpdate = true;
             }
