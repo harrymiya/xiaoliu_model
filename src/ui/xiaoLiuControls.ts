@@ -60,6 +60,13 @@ export function mountXiaoLiuControls(director: XiaoLiuDirector): { sync: () => v
 
     const visemeRow = document.createElement("div");
     visemeRow.className = "stage-row";
+    const speakBtn = document.createElement("button");
+    speakBtn.className = "stage-chip";
+    speakBtn.textContent = "Speak";
+    speakBtn.addEventListener("click", (): void => {
+        director.setSpeaking(!director.isSpeaking);
+    });
+    visemeRow.appendChild(speakBtn);
     const visemes: { id: XiaoLiuViseme | undefined; label: string }[] = [
         { id: undefined, label: "Auto" },
         { id: "a", label: "A" },
@@ -102,6 +109,11 @@ export function mountXiaoLiuControls(director: XiaoLiuDirector): { sync: () => v
             } else {
                 btn.classList.remove("active");
             }
+        }
+        if (director.isSpeaking) {
+            speakBtn.classList.add("active");
+        } else {
+            speakBtn.classList.remove("active");
         }
     };
     sync();

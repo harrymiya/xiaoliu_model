@@ -39,6 +39,7 @@ export type XiaoLiuViseme = "rest" | "a" | "o" | "e" | "u" | "i" | "m";
 export type XiaoLiuCommand =
     | { type: "action"; name: XiaoLiuAction }
     | { type: "expression"; name: XiaoLiuExpression }
+    | { type: "speak"; value: boolean }
     | { type: "viseme"; name: XiaoLiuViseme }
     | { type: "blink" }
     | { type: "camera"; yaw?: number; pitch?: number; distance?: number; targetY?: number }
@@ -100,6 +101,7 @@ export class XiaoLiuDirector {
 
     private current: XiaoLiuAction = "idle";
     private expr: XiaoLiuExpression = "neutral";
+    private speaking = false;
     private manualViseme: XiaoLiuViseme | undefined;
     private blinkTimer = 0;
     private autoBlink = 3.2;
@@ -215,6 +217,13 @@ export class XiaoLiuDirector {
 
     get currentAction(): XiaoLiuAction { return this.current; }
     get currentExpression(): XiaoLiuExpression { return this.expr; }
+    get isSpeaking(): boolean { return this.speaking; }
+
+    setSpeaking(on: boolean): void {
+        if (this.speaking === on) { return; }
+        this.speaking = on;
+        this.onChange?.();
+    }
 
     setExpression(name: XiaoLiuExpression): void {
         if (this.expr === name) { return; }
@@ -252,6 +261,8 @@ export class XiaoLiuDirector {
             this.setAction(cmd.name, true);
         } else if (cmd.type === "expression") {
             this.setExpression(cmd.name);
+        } else if (cmd.type === "speak") {
+            this.setSpeaking(cmd.value);
         } else if (cmd.type === "viseme") {
             this.setViseme(cmd.name);
         } else if (cmd.type === "blink") {
@@ -667,13 +678,14 @@ export class XiaoLiuDirector {
             return [1.0, 1.0, 0.0, 0.0];
         };
 
+        const isTalking = this.speaking || this.current === "talk";
         if (this.manualViseme !== undefined) {
             const [vy, vz, vc, vd] = visemeShapes(this.manualViseme);
             mouthY = vy;
             mouthZ = vz;
             smileCurve = vc;
             jawDrop = vd;
-        } else if (this.current === "talk") {
+        } else if (isTalking) {
             // Smooth natural speaking syllable sequence with brief breath pauses.
             const seq: XiaoLiuViseme[] = ["a", "e", "m", "o", "i", "a", "u", "e", "o", "m", "rest", "a", "i", "o", "e", "m"];
             const rate = 5.4;
@@ -779,7 +791,7 @@ export class XiaoLiuDirector {
             // Keep Smile and Wink cleanly closed (sweet smile curve); only open cavity for Talk, Happy, Wow, or explicit open visemes.
             const shouldOpen = this.manualViseme !== undefined
                 ? this.manualViseme !== "m" && this.manualViseme !== "rest"
-                : (this.current === "talk" || this.expr === "happy" || this.expr === "surprised");
+                : (isTalking || this.expr === "happy" || this.expr === "surprised");
             const openAmt = shouldOpen
                 ? Math.max(0, (mouthY - 1.05) / 0.90) + Math.max(0, -jawDrop / 0.010) * 0.35
                 : 0;
