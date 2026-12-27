@@ -1,0 +1,467 @@
+import { Mesh, Object3D, Quaternion, Vector3 } from "three";
+import { setEyesClosed } from "./cleanEye";
+
+export type XiaoLiuAction =
+    | "idle"
+    | "wave"
+    | "talk"
+    | "present_right"
+    | "present_left"
+    | "nod"
+    | "bow";
+
+export type XiaoLiuExpression = "neutral" | "smile" | "surprised";
+export type XiaoLiuViseme = "rest" | "a" | "o" | "e" | "u" | "i" | "m";
+
+export type XiaoLiuCommand =
+    | { type: "action"; name: XiaoLiuAction }
+    | { type: "expression"; name: XiaoLiuExpression }
+    | { type: "viseme"; name: XiaoLiuViseme }
+    | { type: "blink" }
+    | { type: "camera"; yaw?: number; pitch?: number; distance?: number; targetY?: number }
+    | { type: "sequence"; steps: { action: XiaoLiuAction; duration: number }[] }
+    | { type: "reset" };
+
+export type CameraRig = {
+    yaw: number;
+    pitch: number;
+    distance: number;
+    targetY: number;
+};
+
+const ACTION_LIST: { id: XiaoLiuAction; label: string }[] = [
+    { id: "idle", label: "Idle" },
+    { id: "wave", label: "Wave" },
+    { id: "talk", label: "Talk" },
+    { id: "present_right", label: "Present R" },
+    { id: "present_left", label: "Present L" },
+    { id: "nod", label: "Nod" },
+    { id: "bow", label: "Bow" },
+];
+
+/**
+ * World-space procedural speech/presentation motion engine and JSON-serializable
+ * LLM command director for Xiao Liu's 65-joint Mixamo rig.
+ * Uses world-space `bendToward` from each bone's saved relaxed rest pose so joints
+ * never twist regardless of individual Mixamo bone local axis orientations.
+ */
+export class XiaoLiuDirector {
+    readonly actions = ACTION_LIST;
+    readonly camera: CameraRig;
+    private readonly model: Object3D;
+    private readonly onChange?: () => void;
+    private readonly restQuat = new Map<string, Quaternion>();
+    private readonly bones = new Map<string, Object3D>();
+
+    private current: XiaoLiuAction = "idle";
+    private expr: XiaoLiuExpression = "neutral";
+    private manualViseme: XiaoLiuViseme | undefined;
+    private blinkTimer = 0;
+    private autoBlink = 3.2;
+    private actionTime = 0;
+    private clock = 0;
+    private mouthMesh: Mesh | undefined;
+    private faceMesh: Mesh | undefined;
+    private browL: Mesh | undefined;
+    private browR: Mesh | undefined;
+    private mouthRest: Float32Array | undefined;
+    private faceRest: Float32Array | undefined;
+    private browLRest: Float32Array | undefined;
+    private browRRest: Float32Array | undefined;
+    private mouthCenterY = 0.696;
+    private sequence: { action: XiaoLiuAction; duration: number }[] = [];
+    private seqIndex = 0;
+    private seqTimer = 0;
+
+    private readonly tmpA = new Vector3();
+    private readonly tmpB = new Vector3();
+    private readonly tmpAxis = new Vector3();
+    private readonly tmpDir = new Vector3();
+    private readonly qWorld = new Quaternion();
+    private readonly qParent = new Quaternion();
+    private readonly qDelta = new Quaternion();
+    private readonly qTarget = new Quaternion();
+
+    constructor(model: Object3D, camera: CameraRig, onChange?: () => void) {
+        this.model = model;
+        this.camera = camera;
+        this.onChange = onChange;
+
+        const names = [
+            "mixamorig:Spine",
+            "mixamorig:Spine1",
+            "mixamorig:Spine2",
+            "mixamorig:Neck",
+            "mixamorig:Head",
+            "mixamorig:LeftArm",
+            "mixamorig:LeftForeArm",
+            "mixamorig:LeftHand",
+            "mixamorig:RightArm",
+            "mixamorig:RightForeArm",
+            "mixamorig:RightHand",
+        ];
+        for (const n of names) {
+            const b = model.getObjectByName(n);
+            if (b !== undefined) {
+                this.bones.set(n, b);
+                this.restQuat.set(n, b.quaternion.clone());
+            }
+        }
+        const m = model.getObjectByName("tripo_part_35");
+        if (m instanceof Mesh) {
+            m.geometry = m.geometry.clone();
+            const pos = m.geometry.getAttribute("position");
+            if (pos !== undefined) {
+                this.mouthRest = new Float32Array(pos.array.length);
+                this.mouthRest.set(pos.array);
+                let cy = 0;
+                for (let i = 0; i < pos.count; i++) { cy += pos.getY(i); }
+                this.mouthCenterY = cy / Math.max(1, pos.count);
+            }
+            this.mouthMesh = m;
+        }
+        const fc = model.getObjectByName("tripo_part_4");
+        if (fc instanceof Mesh) {
+            const pos = fc.geometry.getAttribute("position");
+            if (pos !== undefined) {
+                this.faceRest = new Float32Array(pos.array.length);
+                this.faceRest.set(pos.array);
+            }
+            this.faceMesh = fc;
+        }
+        const bl = model.getObjectByName("tripo_part_19");
+        if (bl instanceof Mesh) {
+            bl.geometry = bl.geometry.clone();
+            const pos = bl.geometry.getAttribute("position");
+            if (pos !== undefined) {
+                this.browLRest = new Float32Array(pos.array.length);
+                this.browLRest.set(pos.array);
+            }
+            this.browL = bl;
+        }
+        const br = model.getObjectByName("tripo_part_22");
+        if (br instanceof Mesh) {
+            br.geometry = br.geometry.clone();
+            const pos = br.geometry.getAttribute("position");
+            if (pos !== undefined) {
+                this.browRRest = new Float32Array(pos.array.length);
+                this.browRRest.set(pos.array);
+            }
+            this.browR = br;
+        }
+    }
+
+    get currentAction(): XiaoLiuAction { return this.current; }
+    get currentExpression(): XiaoLiuExpression { return this.expr; }
+
+    setExpression(name: XiaoLiuExpression): void {
+        if (this.expr === name) { return; }
+        this.expr = name;
+        this.onChange?.();
+    }
+
+    setViseme(name: XiaoLiuViseme | undefined): void {
+        this.manualViseme = name;
+    }
+
+    blink(): void {
+        this.blinkTimer = 0.16;
+    }
+
+    setAction(name: XiaoLiuAction, clearSequence = true): void {
+        if (clearSequence) {
+            this.sequence = [];
+            this.seqIndex = 0;
+            this.seqTimer = 0;
+        }
+        if (this.current === name) { return; }
+        this.current = name;
+        this.actionTime = 0;
+        this.onChange?.();
+    }
+
+    /** Executes a JSON-serializable command from an LLM or external UI controller. */
+    execute(cmd: XiaoLiuCommand): void {
+        if (cmd.type === "action") {
+            this.setAction(cmd.name, true);
+        } else if (cmd.type === "expression") {
+            this.setExpression(cmd.name);
+        } else if (cmd.type === "viseme") {
+            this.setViseme(cmd.name);
+        } else if (cmd.type === "blink") {
+            this.blink();
+        } else if (cmd.type === "camera") {
+            if (cmd.yaw !== undefined) { this.camera.yaw = cmd.yaw; }
+            if (cmd.pitch !== undefined) { this.camera.pitch = cmd.pitch; }
+            if (cmd.distance !== undefined) { this.camera.distance = cmd.distance; }
+            if (cmd.targetY !== undefined) { this.camera.targetY = cmd.targetY; }
+        } else if (cmd.type === "sequence") {
+            if (cmd.steps.length > 0) {
+                this.sequence = cmd.steps.slice();
+                this.seqIndex = 0;
+                this.seqTimer = 0;
+                this.setAction(this.sequence[0].action, false);
+            }
+        } else if (cmd.type === "reset") {
+            this.setAction("idle", true);
+            this.camera.yaw = 0.0;
+            this.camera.pitch = 0.06;
+            this.camera.distance = 2.4;
+            this.camera.targetY = 0.52;
+        }
+    }
+
+    /** Restores a bone to its saved relaxed rest pose, then smoothly blends a world-space delta. */
+    private resetBones(): void {
+        for (const [name, bone] of this.bones.entries()) {
+            const rq = this.restQuat.get(name);
+            if (rq !== undefined) {
+                bone.quaternion.copy(rq);
+            }
+        }
+        this.model.updateMatrixWorld(true);
+    }
+
+    private bendWorld(boneName: string, childName: string, targetDir: Vector3, angle: number): void {
+        if (Math.abs(angle) < 1e-4) { return; }
+        const bone = this.bones.get(boneName);
+        const child = this.bones.get(childName);
+        if (bone === undefined || child === undefined || bone.parent === null) { return; }
+        bone.getWorldPosition(this.tmpA);
+        child.getWorldPosition(this.tmpB);
+        const dir = this.tmpB.sub(this.tmpA).normalize();
+        this.tmpDir.copy(targetDir).normalize();
+        this.tmpAxis.crossVectors(dir, this.tmpDir);
+        if (this.tmpAxis.lengthSq() < 1e-8) { return; }
+        this.tmpAxis.normalize();
+        this.qDelta.setFromAxisAngle(this.tmpAxis, angle);
+        bone.getWorldQuaternion(this.qWorld);
+        bone.parent.getWorldQuaternion(this.qParent);
+        this.qTarget.copy(this.qParent.invert().multiply(this.qDelta.multiply(this.qWorld)));
+        bone.quaternion.copy(this.qTarget);
+        this.model.updateMatrixWorld(true);
+    }
+
+    private rotateWorldAxis(boneName: string, axis: Vector3, angle: number): void {
+        if (Math.abs(angle) < 1e-4) { return; }
+        const bone = this.bones.get(boneName);
+        if (bone === undefined || bone.parent === null) { return; }
+        this.qDelta.setFromAxisAngle(axis, angle);
+        bone.getWorldQuaternion(this.qWorld);
+        bone.parent.getWorldQuaternion(this.qParent);
+        bone.quaternion.copy(this.qParent.invert().multiply(this.qDelta.multiply(this.qWorld)));
+        this.model.updateMatrixWorld(true);
+    }
+
+    update(dt: number): void {
+        this.clock += dt;
+        this.actionTime += dt;
+
+        if (this.sequence.length > 0) {
+            this.seqTimer += dt;
+            const step = this.sequence[this.seqIndex];
+            if (this.seqTimer >= step.duration) {
+                this.seqTimer = 0;
+                this.seqIndex += 1;
+                if (this.seqIndex >= this.sequence.length) {
+                    this.sequence = [];
+                    this.setAction("idle", false);
+                } else {
+                    this.setAction(this.sequence[this.seqIndex].action, false);
+                }
+            }
+        }
+
+        const t = this.clock;
+        const a = this.actionTime;
+        const blend = Math.min(1, a / 0.35);
+        const s = blend * blend * (3 - 2 * blend);
+
+        this.resetBones();
+
+        // Subtle living breathing sway in every state.
+        const axisX = new Vector3(1, 0, 0);
+        const axisY = new Vector3(0, 1, 0);
+        const axisZ = new Vector3(0, 0, 1);
+        this.rotateWorldAxis("mixamorig:Spine1", axisX, Math.sin(t * 2.0) * 0.018);
+        this.rotateWorldAxis("mixamorig:Head", axisY, Math.sin(t * 0.9) * 0.04);
+
+        const UP = new Vector3(0, 1, 0);
+        const FWD = new Vector3(0, 0, 1);
+        const OUT_R = new Vector3(-0.7, 0.3, 0.6);
+        const OUT_L = new Vector3(0.7, 0.3, 0.6);
+
+        if (this.current === "wave") {
+            // Viewer-left arm = character's right arm: raise up & wave cheerfully.
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", OUT_R, s * 1.15);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * (1.25 + Math.sin(t * 6.5) * 0.16));
+            this.rotateWorldAxis("mixamorig:Head", axisZ, s * -0.10);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * Math.sin(t * 3.0) * 0.08);
+        } else if (this.current === "talk") {
+            // Natural animated two-handed speaking & explaining rhythm.
+            const gR = 0.55 + Math.sin(t * 3.2) * 0.16;
+            const gL = 0.42 + Math.cos(t * 2.6 + 0.6) * 0.16;
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", FWD, s * 0.48);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.15, 0.55, 0.8), s * gR);
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", FWD, s * 0.42);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.15, 0.55, 0.8), s * gL);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * Math.sin(t * 2.8) * 0.07);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * Math.sin(t * 1.4) * 0.10);
+        } else if (this.current === "present_right") {
+            // Open welcoming right-hand gesture toward the right side.
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", OUT_R, s * 0.85);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(-0.55, 0.25, 0.80), s * 0.65);
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -0.12);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * -0.16);
+        } else if (this.current === "present_left") {
+            // Open welcoming left-hand gesture toward the left side.
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * 0.85);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(0.55, 0.25, 0.80), s * 0.65);
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * 0.12);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * 0.16);
+        } else if (this.current === "nod") {
+            // Friendly affirming nod.
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (Math.abs(Math.sin(t * 3.8)) * 0.24 - 0.04));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", FWD, s * 0.25);
+        } else if (this.current === "bow") {
+            // Polite slight greeting bow.
+            this.rotateWorldAxis("mixamorig:Spine", axisX, s * 0.24);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * 0.16);
+        }
+
+        // Real-time blink via crisp closed-eyelid texture swap (100% locked to Head bone, zero flicker!).
+        this.autoBlink -= dt;
+        if (this.autoBlink <= 0) {
+            this.blink();
+            this.autoBlink = 2.8 + (Math.sin(t * 7.3) * 0.5 + 0.5) * 2.2;
+        }
+        if (this.blinkTimer > 0) {
+            this.blinkTimer = Math.max(0, this.blinkTimer - dt);
+            setEyesClosed(true);
+        } else {
+            setEyesClosed(false);
+        }
+
+        // Real-time syllable visemes (a / o / e / u / i / m) + expression shapes.
+        let mouthY = 1.0;
+        let mouthZ = 1.0;
+        let smileCurve = 0;
+        let jawDrop = 0;
+        let browArch = 1.0;
+
+        const visemeShapes = (v: XiaoLiuViseme): [number, number, number, number] => {
+            if (v === "a") { return [1.75, 0.96, 0.000, -0.007]; }
+            if (v === "o") { return [1.65, 0.72, -0.002, -0.006]; }
+            if (v === "e") { return [1.45, 1.16, 0.003, -0.004]; }
+            if (v === "i") { return [1.22, 1.24, 0.006, -0.001]; }
+            if (v === "u") { return [1.32, 0.66, -0.001, -0.003]; }
+            if (v === "m") { return [0.76, 0.95, 0.001, 0.000]; }
+            return [1.0, 1.0, 0.0, 0.0];
+        };
+
+        if (this.manualViseme !== undefined) {
+            const [vy, vz, vc, vd] = visemeShapes(this.manualViseme);
+            mouthY = vy;
+            mouthZ = vz;
+            smileCurve = vc;
+            jawDrop = vd;
+        } else if (this.current === "talk") {
+            // Smooth natural speaking syllable sequence with brief breath pauses.
+            const seq: XiaoLiuViseme[] = ["a", "e", "m", "o", "i", "a", "u", "e", "o", "m", "rest", "a", "i", "o", "e", "m"];
+            const rate = 5.4;
+            const idx = Math.floor(t * rate) % seq.length;
+            const next = (idx + 1) % seq.length;
+            const f = (t * rate) - Math.floor(t * rate);
+            const k = f * f * (3 - 2 * f);
+            const [y0, z0, c0, d0] = visemeShapes(seq[idx]);
+            const [y1, z1, c1, d1] = visemeShapes(seq[next]);
+            mouthY = y0 + (y1 - y0) * k;
+            mouthZ = z0 + (z1 - z0) * k;
+            smileCurve = c0 + (c1 - c0) * k;
+            jawDrop = d0 + (d1 - d0) * k;
+            browArch = 1.06 + 0.10 * Math.sin(t * 3.1);
+        }
+
+        if (this.expr === "smile") {
+            mouthZ *= 1.20;
+            mouthY *= 1.15;
+            smileCurve += 0.007;
+            browArch = Math.max(browArch, 1.16);
+        } else if (this.expr === "surprised") {
+            mouthY = Math.max(mouthY, 1.85);
+            mouthZ *= 0.72;
+            jawDrop = -0.008;
+            browArch = Math.max(browArch, 1.34);
+        }
+
+        // ONE shared displacement function applied identically at the lip boundary on BOTH
+        // `tripo_part_35` (lips) and `tripo_part_4` (face) so the lips stay permanently fused to the skin.
+        const mouthDisp = (ry: number, rz: number): [number, number] => {
+            const corner = Math.min(1, Math.abs(rz) / 0.036);
+            const relY = ry - this.mouthCenterY;
+            const dy = jawDrop * (relY < 0 ? 1.0 : 0.35) + relY * (mouthY - 1.0) + smileCurve * corner * corner;
+            const dz = rz * (mouthZ - 1.0);
+            return [dy, dz];
+        };
+
+        if (this.faceMesh !== undefined && this.faceRest !== undefined) {
+            const pos = this.faceMesh.geometry.getAttribute("position");
+            if (pos !== undefined) {
+                for (let i = 0; i < pos.count; i++) {
+                    const rx = this.faceRest[i * 3];
+                    const ry = this.faceRest[i * 3 + 1];
+                    const rz = this.faceRest[i * 3 + 2];
+                    if (rx > 0.025 && ry > 0.635 && ry < 0.728 && Math.abs(rz) < 0.088) {
+                        // Weight = 1.0 right at the mouth rim, decaying smoothly into cheeks & chin.
+                        const distY = Math.max(0, Math.abs(ry - this.mouthCenterY) - 0.008);
+                        const distZ = Math.max(0, Math.abs(rz) - 0.034);
+                        const d = Math.hypot(distY / 0.042, distZ / 0.048);
+                        const k = Math.max(0, 1 - d);
+                        const w = k * k * (3 - 2 * k);
+                        const [mdy, mdz] = mouthDisp(ry, rz);
+                        pos.setXYZ(i, rx, ry + mdy * w, rz + mdz * w);
+                    } else {
+                        pos.setXYZ(i, rx, ry, rz);
+                    }
+                }
+                pos.needsUpdate = true;
+            }
+        }
+
+        if (this.mouthMesh !== undefined && this.mouthRest !== undefined) {
+            const pos = this.mouthMesh.geometry.getAttribute("position");
+            if (pos !== undefined) {
+                for (let i = 0; i < pos.count; i++) {
+                    const rx = this.mouthRest[i * 3];
+                    const ry = this.mouthRest[i * 3 + 1];
+                    const rz = this.mouthRest[i * 3 + 2];
+                    const [mdy, mdz] = mouthDisp(ry, rz);
+                    pos.setXYZ(i, rx, ry + mdy, rz + mdz);
+                }
+                pos.needsUpdate = true;
+            }
+        }
+        if (this.browL !== undefined && this.browLRest !== undefined) {
+            const pos = this.browL.geometry.getAttribute("position");
+            if (pos !== undefined) {
+                const baseY = 0.790;
+                for (let i = 0; i < pos.count; i++) {
+                    const ry = this.browLRest[i * 3 + 1];
+                    pos.setY(i, baseY + Math.max(0, ry - baseY) * browArch + Math.min(0, ry - baseY));
+                }
+                pos.needsUpdate = true;
+            }
+        }
+        if (this.browR !== undefined && this.browRRest !== undefined) {
+            const pos = this.browR.geometry.getAttribute("position");
+            if (pos !== undefined) {
+                const baseY = 0.790;
+                for (let i = 0; i < pos.count; i++) {
+                    const ry = this.browRRest[i * 3 + 1];
+                    pos.setY(i, baseY + Math.max(0, ry - baseY) * browArch + Math.min(0, ry - baseY));
+                }
+                pos.needsUpdate = true;
+            }
+        }
+    }
+}

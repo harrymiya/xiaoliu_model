@@ -1,0 +1,45 @@
+.stage-controls {
+    position: fixed;
+    top: 1.25rem;
+    right: 1.25rem;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 0.45rem;
+    z-index: 10;
+    pointer-events: none;
+    font-size: 0.85rem;
+    color: #1f2430;
+}
+
+.stage-row {
+    display: flex;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: 0.3rem;
+    pointer-events: auto;
+}
+
+.stage-chip {
+    border: 1px solid rgba(31, 36, 48, 0.22);
+    background: rgba(255, 255, 255, 0.78);
+    color: #1f2430;
+    padding: 0.25rem 0.65rem;
+    border-radius: 999px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.stage-chip:hover {
+    background: rgba(255, 255, 255, 0.96);
+}
+
+.stage-chip.active {
+    background: #1f2430;
+    color: #f4f6fa;
+    border-color: #1f2430;
+}
+
+.stage-chip.muted {
+    opacity: 0.42;
+}
