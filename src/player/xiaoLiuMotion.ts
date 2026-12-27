@@ -1,5 +1,5 @@
 import { Mesh, Object3D, Quaternion, Vector3 } from "three";
-import { setEyesClosed } from "./cleanEye";
+import { setEyesState } from "./cleanEye";
 import { attachMouthInterior, MouthInterior } from "./mouthCavity";
 
 export type XiaoLiuAction =
@@ -9,9 +9,16 @@ export type XiaoLiuAction =
     | "present_right"
     | "present_left"
     | "nod"
-    | "bow";
+    | "bow"
+    | "shake_head"
+    | "cheer"
+    | "think"
+    | "shrug"
+    | "thumbs_up"
+    | "heart"
+    | "dance";
 
-export type XiaoLiuExpression = "neutral" | "smile" | "surprised";
+export type XiaoLiuExpression = "neutral" | "smile" | "happy" | "wink" | "surprised" | "sad" | "angry";
 export type XiaoLiuViseme = "rest" | "a" | "o" | "e" | "u" | "i" | "m";
 
 export type XiaoLiuCommand =
@@ -38,6 +45,13 @@ const ACTION_LIST: { id: XiaoLiuAction; label: string }[] = [
     { id: "present_left", label: "Present L" },
     { id: "nod", label: "Nod" },
     { id: "bow", label: "Bow" },
+    { id: "shake_head", label: "Shake" },
+    { id: "cheer", label: "Cheer" },
+    { id: "think", label: "Think" },
+    { id: "shrug", label: "Shrug" },
+    { id: "thumbs_up", label: "Like" },
+    { id: "heart", label: "Love" },
+    { id: "dance", label: "Dance" },
 ];
 
 /**
@@ -333,19 +347,76 @@ export class XiaoLiuDirector {
             // Polite slight greeting bow.
             this.rotateWorldAxis("mixamorig:Spine", axisX, s * 0.24);
             this.rotateWorldAxis("mixamorig:Head", axisX, s * 0.16);
+        } else if (this.current === "shake_head") {
+            // Gentle friendly head shake.
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * Math.sin(t * 5.2) * 0.28);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", FWD, s * 0.18);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", FWD, s * 0.18);
+        } else if (this.current === "cheer") {
+            // Happy celebration with both arms raised & lively rhythmic bounce.
+            const beat = Math.sin(t * 7.2) * 0.14;
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", OUT_R, s * (1.28 + beat));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * (1.28 - beat));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * 1.15);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", UP, s * 1.15);
+            this.rotateWorldAxis("mixamorig:Spine1", axisX, s * -0.06);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * -0.06 + Math.sin(t * 7.2) * 0.04);
+        } else if (this.current === "think") {
+            // Thoughtful presenter pose: right hand up toward chin, subtle head tilt.
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", FWD, s * 0.92);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.45, 0.85, 0.25), s * 1.10);
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", FWD, s * 0.28);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.6, 0.2, 0.7), s * 0.55);
+            this.rotateWorldAxis("mixamorig:Head", axisZ, s * 0.12);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * -0.10);
+        } else if (this.current === "shrug") {
+            // Playful both-arms open shrug.
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.85, 0.10, 0.45), s * 0.58);
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.85, 0.10, 0.45), s * 0.58);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(-0.5, 0.35, 0.8), s * 0.78);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(0.5, 0.35, 0.8), s * 0.78);
+            this.rotateWorldAxis("mixamorig:Head", axisZ, s * 0.09);
+        } else if (this.current === "thumbs_up") {
+            // Friendly approval gesture forward.
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", FWD, s * 0.65);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.1, 0.5, 0.85), s * 0.85);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (Math.abs(Math.sin(t * 3.4)) * 0.14 - 0.02));
+        } else if (this.current === "heart") {
+            // Warm both-arms curved heart/hug pose in front of chest.
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(0.25, 0.2, 0.9), s * 0.88);
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(-0.25, 0.2, 0.9), s * 0.88);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.75, 0.45, 0.35), s * 1.15);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.75, 0.45, 0.35), s * 1.15);
+            this.rotateWorldAxis("mixamorig:Head", axisZ, s * -0.07);
+        } else if (this.current === "dance") {
+            // Upbeat rhythmic presenter groove.
+            const sway = Math.sin(t * 4.4);
+            this.rotateWorldAxis("mixamorig:Spine", axisZ, s * sway * 0.09);
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * Math.cos(t * 2.2) * 0.14);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * -Math.cos(t * 2.2) * 0.12);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * Math.abs(Math.sin(t * 4.4)) * 0.08);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", OUT_R, s * (0.65 + sway * 0.38));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * (0.65 - sway * 0.38));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * (0.65 + Math.cos(t * 4.4) * 0.35));
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", UP, s * (0.65 - Math.cos(t * 4.4) * 0.35));
         }
 
-        // Real-time blink via crisp closed-eyelid texture swap (100% locked to Head bone, zero flicker!).
+        // Real-time blink & expression eye states (zero flicker, locked to Head bone!).
         this.autoBlink -= dt;
         if (this.autoBlink <= 0) {
             this.blink();
             this.autoBlink = 2.8 + (Math.sin(t * 7.3) * 0.5 + 0.5) * 2.2;
         }
-        if (this.blinkTimer > 0) {
+        const isBlinking = this.blinkTimer > 0;
+        if (isBlinking) {
             this.blinkTimer = Math.max(0, this.blinkTimer - dt);
-            setEyesClosed(true);
+        }
+        if (isBlinking || this.expr === "happy") {
+            setEyesState(true, true);
+        } else if (this.expr === "wink") {
+            setEyesState(true, false);
         } else {
-            setEyesClosed(false);
+            setEyesState(false, false);
         }
 
         // Real-time syllable visemes (a / o / e / u / i / m) + expression shapes.
@@ -393,11 +464,32 @@ export class XiaoLiuDirector {
             mouthY *= 1.15;
             smileCurve += 0.007;
             browArch = Math.max(browArch, 1.16);
+        } else if (this.expr === "happy") {
+            mouthZ *= 1.26;
+            mouthY = Math.max(mouthY, 1.65);
+            jawDrop = -0.005;
+            smileCurve += 0.009;
+            browArch = Math.max(browArch, 1.22);
+        } else if (this.expr === "wink") {
+            mouthZ *= 1.18;
+            mouthY *= 1.12;
+            smileCurve += 0.008;
+            browArch = Math.max(browArch, 1.14);
         } else if (this.expr === "surprised") {
             mouthY = Math.max(mouthY, 1.85);
             mouthZ *= 0.72;
             jawDrop = -0.008;
             browArch = Math.max(browArch, 1.34);
+        } else if (this.expr === "sad") {
+            mouthZ *= 0.90;
+            mouthY *= 0.88;
+            smileCurve = -0.007;
+            browArch = 0.84;
+        } else if (this.expr === "angry") {
+            mouthZ *= 0.92;
+            mouthY *= 0.74;
+            smileCurve = -0.005;
+            browArch = 0.76;
         }
 
         // ONE shared displacement function applied identically at the lip boundary on BOTH

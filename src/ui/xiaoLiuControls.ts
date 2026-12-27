@@ -5,20 +5,25 @@ export function mountXiaoLiuControls(director: XiaoLiuDirector): { sync: () => v
     const root = document.createElement("div");
     root.className = "stage-controls";
 
-    const actionRow = document.createElement("div");
-    actionRow.className = "stage-row";
     const actionButtons = new Map<XiaoLiuAction, HTMLElement>();
+    const makeActionRow = (items: { id: XiaoLiuAction; label: string }[]): HTMLElement => {
+        const row = document.createElement("div");
+        row.className = "stage-row";
+        for (const item of items) {
+            const btn = document.createElement("button");
+            btn.className = "stage-chip";
+            btn.textContent = item.label;
+            btn.addEventListener("click", (): void => {
+                director.setAction(item.id);
+            });
+            actionButtons.set(item.id, btn);
+            row.appendChild(btn);
+        }
+        return row;
+    };
 
-    for (const item of director.actions) {
-        const btn = document.createElement("button");
-        btn.className = "stage-chip";
-        btn.textContent = item.label;
-        btn.addEventListener("click", (): void => {
-            director.setAction(item.id);
-        });
-        actionButtons.set(item.id, btn);
-        actionRow.appendChild(btn);
-    }
+    const actionRow1 = makeActionRow(director.actions.slice(0, 7));
+    const actionRow2 = makeActionRow(director.actions.slice(7));
 
     const exprRow = document.createElement("div");
     exprRow.className = "stage-row";
@@ -26,7 +31,11 @@ export function mountXiaoLiuControls(director: XiaoLiuDirector): { sync: () => v
     const exprItems: { id: XiaoLiuExpression; label: string }[] = [
         { id: "neutral", label: "Neutral" },
         { id: "smile", label: "Smile" },
+        { id: "happy", label: "Happy" },
+        { id: "wink", label: "Wink" },
         { id: "surprised", label: "Wow" },
+        { id: "sad", label: "Sad" },
+        { id: "angry", label: "Angry" },
     ];
     for (const item of exprItems) {
         const btn = document.createElement("button");
@@ -67,7 +76,8 @@ export function mountXiaoLiuControls(director: XiaoLiuDirector): { sync: () => v
         visemeRow.appendChild(btn);
     }
 
-    root.appendChild(actionRow);
+    root.appendChild(actionRow1);
+    root.appendChild(actionRow2);
     root.appendChild(exprRow);
     root.appendChild(visemeRow);
     document.body.appendChild(root);

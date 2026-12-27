@@ -166,6 +166,17 @@ export function setEyesClosed(closed: boolean): void {
     }
 }
 
+/** Independently controls left/right eye open or closed state (for Wink / Happy expressions). */
+export function setEyesState(leftClosed: boolean, rightClosed: boolean): void {
+    for (const m of eyeMeshes) {
+        const isLeft = m.name === "tripo_part_27";
+        const target = (isLeft ? leftClosed : rightClosed) ? closedEyeMat : sharedEyeMat;
+        if (m.material !== target) {
+            m.material = target;
+        }
+    }
+}
+
 /**
  * Re-projects a Tripo eye mesh's UVs cleanly from its front-facing local (z, y)
  * coordinates so shattered AI UV islands disappear completely, and applies the
