@@ -1,5 +1,6 @@
 import { Mesh, Object3D, Quaternion, Vector3 } from "three";
 import { setEyesClosed } from "./cleanEye";
+import { attachMouthInterior, MouthInterior } from "./mouthCavity";
 
 export type XiaoLiuAction =
     | "idle"
@@ -61,6 +62,7 @@ export class XiaoLiuDirector {
     private actionTime = 0;
     private clock = 0;
     private mouthMesh: Mesh | undefined;
+    private mouthInterior: MouthInterior | undefined;
     private faceMesh: Mesh | undefined;
     private browL: Mesh | undefined;
     private browR: Mesh | undefined;
@@ -148,6 +150,10 @@ export class XiaoLiuDirector {
                 this.browRRest.set(pos.array);
             }
             this.browR = br;
+        }
+        const headBone = model.getObjectByName("mixamorig:Head");
+        if (headBone !== undefined) {
+            this.mouthInterior = attachMouthInterior(model, headBone);
         }
     }
 
@@ -440,6 +446,10 @@ export class XiaoLiuDirector {
                 }
                 pos.needsUpdate = true;
             }
+        }
+        if (this.mouthInterior !== undefined) {
+            const openAmt = Math.max(0, (mouthY - 1.02) / 0.85) + Math.max(0, -jawDrop / 0.008) * 0.45;
+            this.mouthInterior.setOpenAmount(openAmt, mouthZ);
         }
         if (this.browL !== undefined && this.browLRest !== undefined) {
             const pos = this.browL.geometry.getAttribute("position");
