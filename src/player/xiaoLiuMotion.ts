@@ -622,9 +622,9 @@ export class XiaoLiuDirector {
             const legBack = new Vector3(0, 0, -1);
             this.model.position.y = this.basePosY + Math.abs(swing) * 0.014 * s;
             this.model.updateMatrixWorld(true);
-            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -swing * 0.16);
-            this.rotateWorldAxis("mixamorig:Spine", axisZ, s * swing * 0.05);
-            this.rotateWorldAxis("mixamorig:Head", axisY, s * swing * 0.12);
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -swing * 0.06);
+            this.rotateWorldAxis("mixamorig:Spine", axisZ, s * swing * 0.02);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * swing * 0.05);
             this.bendWorld("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", swing >= 0 ? legFwd : legBack, s * Math.abs(swing) * 0.34);
             this.bendWorld("mixamorig:RightUpLeg", "mixamorig:RightLeg", swing >= 0 ? legBack : legFwd, s * Math.abs(swing) * 0.34);
             this.bendWorld("mixamorig:LeftLeg", "mixamorig:LeftFoot", legBack, s * Math.max(0, -swing) * 0.40);
