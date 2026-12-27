@@ -16,7 +16,6 @@ export type XiaoLiuAction =
     | "think"
     | "shrug"
     | "thumbs_up"
-    | "heart"
     | "dance"
     | "walk_left"
     | "walk_right"
@@ -55,7 +54,6 @@ const ACTION_LIST: { id: XiaoLiuAction; label: string }[] = [
     { id: "think", label: "Think" },
     { id: "shrug", label: "Shrug" },
     { id: "thumbs_up", label: "Like" },
-    { id: "heart", label: "Love" },
     { id: "dance", label: "Dance" },
     { id: "walk_left", label: "Walk L" },
     { id: "walk_right", label: "Walk R" },
@@ -422,13 +420,6 @@ export class XiaoLiuDirector {
             this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", FWD, s * 0.65);
             this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.1, 0.5, 0.85), s * 0.85);
             this.rotateWorldAxis("mixamorig:Head", axisX, s * (Math.abs(Math.sin(t * 3.4)) * 0.14 - 0.02));
-        } else if (this.current === "heart") {
-            // Warm both-arms curved heart/hug pose in front of chest.
-            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(0.25, 0.2, 0.9), s * 0.88);
-            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(-0.25, 0.2, 0.9), s * 0.88);
-            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.75, 0.45, 0.35), s * 1.15);
-            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.75, 0.45, 0.35), s * 1.15);
-            this.rotateWorldAxis("mixamorig:Head", axisZ, s * -0.07);
         } else if (this.current === "dance") {
             // Upbeat rhythmic presenter groove.
             const sway = Math.sin(t * 4.4);
