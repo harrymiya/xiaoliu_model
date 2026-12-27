@@ -19,7 +19,13 @@ export type XiaoLiuAction =
     | "walk_left"
     | "walk_right"
     | "run_left"
-    | "run_right";
+    | "run_right"
+    | "keynote_steeple"
+    | "one_more_thing"
+    | "big_vision"
+    | "counting"
+    | "are_you_ok"
+    | "clap";
 
 export type XiaoLiuExpression = "neutral" | "smile" | "happy" | "wink" | "surprised" | "sad" | "angry";
 export type XiaoLiuViseme = "rest" | "a" | "o" | "e" | "u" | "i" | "m";
@@ -57,6 +63,12 @@ const ACTION_LIST: { id: XiaoLiuAction; label: string }[] = [
     { id: "walk_right", label: "Walk R" },
     { id: "run_left", label: "Run L" },
     { id: "run_right", label: "Run R" },
+    { id: "keynote_steeple", label: "Steeple" },
+    { id: "one_more_thing", label: "1 More" },
+    { id: "big_vision", label: "Vision" },
+    { id: "counting", label: "1-2-3" },
+    { id: "are_you_ok", label: "R U OK" },
+    { id: "clap", label: "Applause" },
 ];
 
 /**
@@ -461,6 +473,63 @@ export class XiaoLiuDirector {
             }
             this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", moveDir, s * elbowBend);
             this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", moveDir, s * elbowBend);
+        } else if (this.current === "keynote_steeple") {
+            // Steve Jobs classic poised founder "steeple" — forearms symmetrically angled inward before chest.
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.35, 0.08, 0.90), s * 0.62);
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.35, 0.08, 0.90), s * 0.62);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.75, 0.35, 0.55), s * 0.96);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.75, 0.35, 0.55), s * 0.96);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * Math.sin(t * 0.8) * 0.09);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * 0.04);
+        } else if (this.current === "one_more_thing") {
+            // Steve Jobs "One more thing..." reveal gesture — subtle pause & confident raised right hand.
+            const pulse = Math.sin(t * 2.1) * 0.08;
+            this.rotateWorldAxis("mixamorig:Spine", axisX, s * 0.05);
+            this.rotateWorldAxis("mixamorig:Head", axisZ, s * -0.07);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * -0.08);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.35, 0.32, 0.88), s * 0.82);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.05, 0.90, 0.42), s * (0.98 + pulse));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", FWD, s * 0.25);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", FWD, s * 0.42);
+        } else if (this.current === "big_vision") {
+            // Elon Musk wide big-picture sweep — expansive open arms & upward horizon gaze.
+            const sweep = Math.sin(t * 1.6) * 0.14;
+            this.rotateWorldAxis("mixamorig:Spine1", axisX, s * -0.06);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * -0.10);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * Math.sin(t * 0.9) * 0.14);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", OUT_R, s * (0.86 + sweep));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * (0.86 + sweep));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(-0.65, 0.35, 0.68), s * 0.48);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(0.65, 0.35, 0.68), s * 0.48);
+        } else if (this.current === "counting") {
+            // Keynote bullet-point 1-2-3 cadence.
+            const beat = Math.floor(t * 1.35) % 3;
+            const tap = Math.max(0, Math.sin(t * 1.35 * Math.PI * 2));
+            const height = beat === 0 ? 0.58 : beat === 1 ? 0.78 : 0.96;
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * tap * 0.09);
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * (beat - 1) * -0.08);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.22, 0.25, 0.94), s * (0.55 + height * 0.28));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.05, 0.68, 0.72), s * (0.65 + tap * 0.32));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", FWD, s * 0.45);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.25, 0.35, 0.90), s * 0.58);
+        } else if (this.current === "are_you_ok") {
+            // Lei Jun energetic crowd greeting — warm sweeping right-hand hello & friendly nod.
+            const wave = Math.sin(t * 4.6) * 0.16;
+            this.rotateWorldAxis("mixamorig:Spine", axisX, s * 0.07);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * Math.sin(t * 2.3) * 0.14);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (Math.abs(Math.sin(t * 4.6)) * 0.08 - 0.02));
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", OUT_R, s * (0.98 + wave));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(-0.35, 0.78, 0.52), s * (0.92 + wave));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * 0.52);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", FWD, s * 0.55);
+        } else if (this.current === "clap") {
+            // Warm appreciative keynote applause (rhythmically opening/closing without clipping).
+            const clap = Math.abs(Math.sin(t * 6.0));
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (0.06 + clap * 0.05));
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.18, 0.12, 0.96), s * 0.68);
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.18, 0.12, 0.96), s * 0.68);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.68, 0.32, 0.65), s * (0.68 + clap * 0.28));
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.68, 0.32, 0.65), s * (0.68 + clap * 0.28));
         }
 
         // Smoothly tween-slerp every bone from the snapshot pose into the target pose during action transitions.
