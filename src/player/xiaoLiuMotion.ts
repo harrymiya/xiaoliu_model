@@ -540,7 +540,13 @@ export class XiaoLiuDirector {
             }
         }
         if (this.mouthInterior !== undefined) {
-            const openAmt = Math.max(0, (mouthY - 1.02) / 0.85) + Math.max(0, -jawDrop / 0.008) * 0.45;
+            // Keep Smile and Wink cleanly closed (sweet smile curve); only open cavity for Talk, Happy, Wow, or explicit open visemes.
+            const shouldOpen = this.manualViseme !== undefined
+                ? this.manualViseme !== "m" && this.manualViseme !== "rest"
+                : (this.current === "talk" || this.expr === "happy" || this.expr === "surprised");
+            const openAmt = shouldOpen
+                ? Math.max(0, (mouthY - 1.05) / 0.90) + Math.max(0, -jawDrop / 0.010) * 0.35
+                : 0;
             this.mouthInterior.setOpenAmount(openAmt, mouthZ);
         }
         if (this.browL !== undefined && this.browLRest !== undefined) {

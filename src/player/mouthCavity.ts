@@ -40,10 +40,10 @@ export function attachMouthInterior(model: Object3D, headBone: Object3D): MouthI
         side: DoubleSide,
     });
 
-    // Soft dark-burgundy inner mouth opening seated cleanly inside the lips (no teeth shown).
-    const cavity = new Mesh(new SphereGeometry(0.028, 16, 12), matCavity);
-    cavity.scale.set(0.32, 0.36, 1.05);
-    cavity.position.set(0.1235, 0.6945, 0.0);
+    // Sleek, recessed dark-burgundy inner mouth opening (never protrudes like a blob over the chin).
+    const cavity = new Mesh(new SphereGeometry(0.020, 16, 12), matCavity);
+    cavity.scale.set(0.18, 0.24, 0.90);
+    cavity.position.set(0.121, 0.6955, 0.0);
     group.add(cavity);
 
     // Keep teeth meshes in the group for future optional use, hidden by default.
@@ -66,12 +66,12 @@ export function attachMouthInterior(model: Object3D, headBone: Object3D): MouthI
 
     const setOpenAmount = (open: number, widthScale: number): void => {
         const clamped = Math.max(0, Math.min(1, open));
-        group.visible = clamped > 0.08;
+        group.visible = clamped > 0.12;
         if (!group.visible) { return; }
 
-        // Clean, cute dark-burgundy open mouth oval (no teeth) that opens clearly while talking.
-        cavity.scale.set(0.34, 0.16 + clamped * 0.56, 0.88 * widthScale);
-        cavity.position.y = 0.6955 - clamped * 0.004;
+        // Flat, neatly proportioned open oval that stays cleanly inside the parted lips.
+        cavity.scale.set(0.18, 0.12 + clamped * 0.28, 0.82 * Math.min(1.12, widthScale));
+        cavity.position.y = 0.696 - clamped * 0.0025;
         upperTeeth.visible = false;
         lowerTeeth.visible = false;
     };
