@@ -25,7 +25,8 @@ export function mountXiaoLiuControls(director: XiaoLiuDirector): { sync: () => v
     const actionRow1 = makeActionRow(director.actions.slice(0, 7));
     const actionRow2 = makeActionRow(director.actions.slice(7, 12));
     const actionRow3 = makeActionRow(director.actions.slice(12, 16));
-    const keynoteRow = makeActionRow(director.actions.slice(16));
+    const keynoteRow = makeActionRow(director.actions.slice(16, 22));
+    const concertRow = makeActionRow(director.actions.slice(22));
 
     const exprRow = document.createElement("div");
     exprRow.className = "stage-row";
@@ -82,6 +83,7 @@ export function mountXiaoLiuControls(director: XiaoLiuDirector): { sync: () => v
     root.appendChild(actionRow2);
     root.appendChild(actionRow3);
     root.appendChild(keynoteRow);
+    root.appendChild(concertRow);
     root.appendChild(exprRow);
     root.appendChild(visemeRow);
     document.body.appendChild(root);

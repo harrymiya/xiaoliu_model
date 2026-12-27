@@ -25,7 +25,13 @@ export type XiaoLiuAction =
     | "big_vision"
     | "counting"
     | "are_you_ok"
-    | "clap";
+    | "clap"
+    | "mic_hold"
+    | "mic_crowd"
+    | "air_punch"
+    | "rock_on"
+    | "stage_walk"
+    | "curtain_call";
 
 export type XiaoLiuExpression = "neutral" | "smile" | "happy" | "wink" | "surprised" | "sad" | "angry";
 export type XiaoLiuViseme = "rest" | "a" | "o" | "e" | "u" | "i" | "m";
@@ -69,6 +75,12 @@ const ACTION_LIST: { id: XiaoLiuAction; label: string }[] = [
     { id: "counting", label: "1-2-3" },
     { id: "are_you_ok", label: "R U OK" },
     { id: "clap", label: "Applause" },
+    { id: "mic_hold", label: "Mic Hold" },
+    { id: "mic_crowd", label: "Sing!" },
+    { id: "air_punch", label: "Drop It" },
+    { id: "rock_on", label: "Rock On" },
+    { id: "stage_walk", label: "Strut" },
+    { id: "curtain_call", label: "Encore" },
 ];
 
 /**
@@ -530,6 +542,82 @@ export class XiaoLiuDirector {
             this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.18, 0.12, 0.96), s * 0.68);
             this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.68, 0.32, 0.65), s * (0.68 + clap * 0.28));
             this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.68, 0.32, 0.65), s * (0.68 + clap * 0.28));
+        } else if (this.current === "mic_hold") {
+            // Confident singer holding mic near mouth, swaying with smooth stage presence.
+            const sway = Math.sin(t * 2.1);
+            this.rotateWorldAxis("mixamorig:Spine", axisZ, s * sway * 0.06);
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * sway * 0.12);
+            this.rotateWorldAxis("mixamorig:Head", axisZ, s * -sway * 0.07);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * Math.sin(t * 4.2) * 0.05);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.18, 0.35, 0.90), s * 0.85);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.28, 0.88, 0.35), s * 1.15);
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * (0.38 + Math.max(0, -sway) * 0.32));
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(0.45, 0.25, 0.85), s * 0.55);
+        } else if (this.current === "mic_crowd") {
+            // Arena star reaching mic out to the cheering crowd ("Sing it with me!").
+            this.rotateWorldAxis("mixamorig:Spine", axisX, s * 0.08);
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -0.14);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * -0.06);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * Math.sin(t * 1.6) * 0.18);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.15, 0.32, 0.94), s * 1.12);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.0, 0.28, 0.96), s * 0.25);
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * (0.78 + Math.sin(t * 3.0) * 0.10));
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", UP, s * 0.58);
+        } else if (this.current === "air_punch") {
+            // High-energy beat drop — rhythmic skyward fist pump + energetic knee bounce.
+            const beat = t * 6.8;
+            const pump = Math.sin(beat) * 0.5 + 0.5;
+            const bounce = pump * 0.024 * s;
+            this.model.position.y = this.basePosY + bounce;
+            this.model.updateMatrixWorld(true);
+            this.rotateWorldAxis("mixamorig:Spine", axisX, s * (0.04 - pump * 0.08));
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * Math.sin(beat) * 0.10);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.32, 0.88, 0.32), s * (1.05 + pump * 0.38));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * (0.45 + pump * 0.45));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * 0.42);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", FWD, s * 0.65);
+            this.bendWorld("mixamorig:RightUpLeg", "mixamorig:RightLeg", FWD, s * pump * 0.20);
+            this.bendWorld("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", FWD, s * pump * 0.20);
+            this.bendWorld("mixamorig:RightLeg", "mixamorig:RightFoot", new Vector3(0, 0, -1), s * pump * 0.32);
+            this.bendWorld("mixamorig:LeftLeg", "mixamorig:LeftFoot", new Vector3(0, 0, -1), s * pump * 0.32);
+        } else if (this.current === "rock_on") {
+            // Dramatic concert rock-star stance — confident lean & soaring arms.
+            const sway = Math.sin(t * 3.8);
+            this.rotateWorldAxis("mixamorig:Spine", axisZ, s * -0.09);
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * 0.18);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * -0.16);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * Math.sin(t * 7.6) * 0.08);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.65, 0.72, 0.25), s * (1.18 + sway * 0.10));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.75, 0.45, 0.48), s * (0.85 - sway * 0.10));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * 0.55);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(0.55, 0.55, 0.62), s * 0.45);
+        } else if (this.current === "stage_walk") {
+            // Cool, swaggering slow catwalk/stage strut facing the audience.
+            const ph = t * 4.2;
+            const swing = Math.sin(ph);
+            const legFwd = new Vector3(0, 0, 1);
+            const legBack = new Vector3(0, 0, -1);
+            this.model.position.y = this.basePosY + Math.abs(swing) * 0.014 * s;
+            this.model.updateMatrixWorld(true);
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -swing * 0.16);
+            this.rotateWorldAxis("mixamorig:Spine", axisZ, s * swing * 0.05);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * swing * 0.12);
+            this.bendWorld("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", swing >= 0 ? legFwd : legBack, s * Math.abs(swing) * 0.34);
+            this.bendWorld("mixamorig:RightUpLeg", "mixamorig:RightLeg", swing >= 0 ? legBack : legFwd, s * Math.abs(swing) * 0.34);
+            this.bendWorld("mixamorig:LeftLeg", "mixamorig:LeftFoot", legBack, s * Math.max(0, -swing) * 0.40);
+            this.bendWorld("mixamorig:RightLeg", "mixamorig:RightFoot", legBack, s * Math.max(0, swing) * 0.40);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", swing >= 0 ? legFwd : legBack, s * Math.abs(swing) * 0.30);
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", swing >= 0 ? legBack : legFwd, s * Math.abs(swing) * 0.30);
+        } else if (this.current === "curtain_call") {
+            // Concert encore finale — sweeping open arms to soak in applause, warm appreciative bow.
+            const sweep = Math.sin(t * 1.4) * 0.08;
+            this.rotateWorldAxis("mixamorig:Spine", axisX, s * 0.14);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * -0.06);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * Math.sin(t * 1.1) * 0.18);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", OUT_R, s * (1.02 + sweep));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * (1.02 + sweep));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * 0.38);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", UP, s * 0.38);
         }
 
         // Smoothly tween-slerp every bone from the snapshot pose into the target pose during action transitions.
