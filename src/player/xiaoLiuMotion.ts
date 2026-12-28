@@ -831,8 +831,11 @@ export class XiaoLiuDirector {
         // Smoothly ease in/out of speaking posture so toggling Speak/Talk never snaps.
         const targetTalkBlend = isTalking ? 1.0 : 0.0;
         this.talkBlend += (targetTalkBlend - this.talkBlend) * Math.min(1, dt * 10.0);
-        // Counteract the baked upward smile arc (~9mm corner rise in rest geometry) smoothly when speaking.
-        const talkFlatten = -0.0055 * this.talkBlend;
+        // Globally soften the baked ~9mm upward smile arc across default and all expressions,
+        // flattening slightly further when speaking so the mouth always stays relaxed and natural.
+        const baseFlatten = -0.0046;
+        const talkFlatten = baseFlatten - 0.0014 * this.talkBlend;
+        smileCurve = baseFlatten;
         if (this.manualViseme !== undefined) {
             const [vy, vz, vc, vd, vp] = visemeShapes(this.manualViseme);
             mouthY = vy;
@@ -867,27 +870,27 @@ export class XiaoLiuDirector {
 
         const smileScale = 1.0 - 0.55 * this.talkBlend;
         if (this.expr === "smile") {
-            mouthZ *= 1.12;
-            mouthY *= 1.08;
-            smileCurve += 0.0035 * smileScale;
+            mouthZ *= 1.10;
+            mouthY *= 1.06;
+            smileCurve += 0.0022 * smileScale;
             browArch = Math.max(browArch, 1.12);
         } else if (this.expr === "happy") {
-            mouthZ *= 1.16;
-            mouthY = Math.max(mouthY, 1.32);
+            mouthZ *= 1.14;
+            mouthY = Math.max(mouthY, 1.30);
             jawDrop = -0.003;
-            smileCurve += 0.005 * smileScale;
+            smileCurve += 0.0032 * smileScale;
             browArch = Math.max(browArch, 1.18);
         } else if (this.expr === "wink") {
-            mouthZ *= 1.12;
-            mouthY *= 1.08;
-            smileCurve += 0.004 * smileScale;
+            mouthZ *= 1.10;
+            mouthY *= 1.06;
+            smileCurve += 0.0024 * smileScale;
             browArch = Math.max(browArch, 1.12);
         } else if (this.expr === "surprised") {
             mouthY = Math.max(mouthY, 1.48);
             mouthZ *= 0.78;
             jawDrop = -0.005;
             mouthPucker = 0.0018;
-            smileCurve = 0;
+            smileCurve = baseFlatten - 0.0010;
             browArch = Math.max(browArch, 1.28);
         } else if (this.expr === "sad") {
             mouthZ *= 0.86;
