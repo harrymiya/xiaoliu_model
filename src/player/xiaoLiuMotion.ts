@@ -370,8 +370,9 @@ export class XiaoLiuDirector {
 
         const t = this.clock;
         const a = this.actionTime;
-        const blend = Math.min(1, a / 0.44);
-        const s = Easing.CubicInOut(blend);
+        // Snappy human initiation with smooth cushioned settle (no sluggish floaty transitions).
+        const blend = Math.min(1, a / 0.32);
+        const s = Easing.CubicOut(blend);
 
         // Turn slightly toward the screen (+Z) when walking/running left or right so the body reads
         // clearly sideways while head/neck naturally face the user (avoiding a 270° wrap from -PI/2 to +PI).
@@ -383,8 +384,10 @@ export class XiaoLiuDirector {
         const targetYaw = isLeft ? -Math.PI + sideTurn : isRight ? -sideTurn : this.baseYaw;
         this.curYaw += (targetYaw - this.curYaw) * Math.min(1, dt * 8.5);
         this.model.rotation.y = this.curYaw;
-        // Reset vertical bounce smoothly when idle.
+        // Reset horizontal shift & vertical bounce smoothly when idle.
+        this.model.position.x = 0;
         this.model.position.y = this.basePosY;
+        this.model.position.z = 0;
         this.model.updateMatrixWorld(true);
 
         this.resetBones();
@@ -408,128 +411,158 @@ export class XiaoLiuDirector {
         const moveDir = new Vector3(Math.cos(this.curYaw), 0, -Math.sin(this.curYaw)).normalize();
 
         if (this.current === "wave") {
-            // Viewer-left arm = character's right arm: raise up & wave cheerfully.
-            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", OUT_R, s * 1.15);
-            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * (1.25 + Math.sin(t * 6.5) * 0.16));
-            this.rotateWorldAxis("mixamorig:Head", axisZ, s * -0.10);
-            this.rotateWorldAxis("mixamorig:Head", axisY, s * Math.sin(t * 3.0) * 0.08);
+            // Crisp, warm wave with slight forearm lag & relaxed counter-balanced left arm.
+            const w = Math.sin(t * 7.2);
+            const wLag = Math.sin(t * 7.2 - 0.35);
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -0.08);
+            this.rotateWorldAxis("mixamorig:Spine1", axisZ, s * (-0.03 + w * 0.015));
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", OUT_R, s * (1.16 + w * 0.05));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * (1.26 + wLag * 0.22));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * 0.14);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", FWD, s * 0.24);
+            this.rotateWorldAxis("mixamorig:Head", axisZ, s * -0.09);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * (wLag * 0.06 - 0.04));
         } else if (this.current === "talk") {
-            // Natural animated two-handed speaking & explaining rhythm.
-            const gR = 0.55 + Math.sin(t * 3.2) * 0.16;
-            const gL = 0.42 + Math.cos(t * 2.6 + 0.6) * 0.16;
-            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", FWD, s * 0.48);
-            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.15, 0.55, 0.8), s * gR);
-            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", FWD, s * 0.42);
-            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.15, 0.55, 0.8), s * gL);
-            this.rotateWorldAxis("mixamorig:Head", axisX, s * Math.sin(t * 2.8) * 0.07);
-            this.rotateWorldAxis("mixamorig:Head", axisY, s * Math.sin(t * 1.4) * 0.10);
+            // Lively, asymmetric two-handed explaining with crisp emphasis pulses & torso follow-through.
+            const gR = 0.56 + 0.16 * Math.sin(t * 3.8) + 0.08 * Math.sin(t * 7.6 + 0.5);
+            const gL = 0.46 + 0.15 * Math.cos(t * 3.1 + 0.9) + 0.07 * Math.sin(t * 6.2);
+            const sway = Math.sin(t * 1.9);
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * sway * 0.08);
+            this.rotateWorldAxis("mixamorig:Spine1", axisX, s * (0.02 + Math.sin(t * 3.8) * 0.025));
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.18, 0.12, 0.96), s * (0.50 + Math.sin(t * 3.8 - 0.25) * 0.10));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.16, 0.56, 0.80), s * gR);
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.18, 0.10, 0.96), s * (0.44 + Math.cos(t * 3.1 + 0.6) * 0.09));
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.16, 0.54, 0.80), s * gL);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (Math.sin(t * 3.4) * 0.055 + 0.02));
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * (sway * 0.09 + Math.sin(t * 2.7) * 0.04));
         } else if (this.current === "present_right") {
-            // Open welcoming right-hand gesture toward the right side.
-            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", OUT_R, s * 0.85);
-            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(-0.55, 0.25, 0.80), s * 0.65);
-            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -0.12);
-            this.rotateWorldAxis("mixamorig:Head", axisY, s * -0.16);
+            // Crisp welcoming right-hand sweep with poised left-hand balance.
+            const pulse = Math.sin(t * 2.6) * 0.05;
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -0.14);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * -0.18);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (pulse * 0.6 - 0.02));
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", OUT_R, s * (0.86 + pulse));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(-0.52, 0.28, 0.80), s * (0.64 + pulse * 0.8));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", FWD, s * 0.16);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", FWD, s * 0.26);
         } else if (this.current === "present_left") {
-            // Open welcoming left-hand gesture toward the left side.
-            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * 0.85);
-            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(0.55, 0.25, 0.80), s * 0.65);
-            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * 0.12);
-            this.rotateWorldAxis("mixamorig:Head", axisY, s * 0.16);
+            // Crisp welcoming left-hand sweep with poised right-hand balance.
+            const pulse = Math.sin(t * 2.6) * 0.05;
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * 0.14);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * 0.18);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (pulse * 0.6 - 0.02));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * (0.86 + pulse));
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(0.52, 0.28, 0.80), s * (0.64 + pulse * 0.8));
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", FWD, s * 0.16);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", FWD, s * 0.26);
         } else if (this.current === "nod") {
-            // Friendly affirming nod.
-            this.rotateWorldAxis("mixamorig:Head", axisX, s * (Math.abs(Math.sin(t * 3.8)) * 0.24 - 0.04));
-            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", FWD, s * 0.25);
-        } else if (this.current === "bow") {
-            // Polite slight greeting bow.
-            this.rotateWorldAxis("mixamorig:Spine", axisX, s * 0.24);
-            this.rotateWorldAxis("mixamorig:Head", axisX, s * 0.16);
-        } else if (this.current === "shake_head") {
-            // Gentle friendly head shake.
-            this.rotateWorldAxis("mixamorig:Head", axisY, s * Math.sin(t * 5.2) * 0.28);
+            // Natural smooth double-nod cadence (no harsh |sin| bounce).
+            const ph = (t * 1.15) % 1.0;
+            const n = ph < 0.30 ? Math.sin(ph / 0.30 * Math.PI) : ph < 0.62 ? 0.65 * Math.sin((ph - 0.30) / 0.32 * Math.PI) : 0;
+            this.rotateWorldAxis("mixamorig:Spine1", axisX, s * n * 0.035);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (n * 0.20 - 0.02));
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", FWD, s * 0.14);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", FWD, s * 0.26);
             this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", FWD, s * 0.18);
-            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", FWD, s * 0.18);
+        } else if (this.current === "bow") {
+            // Polite smooth greeting bow with poised relaxed arms.
+            const settle = Math.sin(t * 1.6) * 0.02;
+            this.rotateWorldAxis("mixamorig:Spine", axisX, s * (0.25 + settle));
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (0.15 + settle * 0.6));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", FWD, s * 0.22);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", FWD, s * 0.22);
+        } else if (this.current === "shake_head") {
+            // Crisp natural head shake with subtle upper-body counter poise.
+            const sh = Math.sin(t * 6.0);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * sh * 0.26);
+            this.rotateWorldAxis("mixamorig:Head", axisZ, s * sh * 0.03);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", FWD, s * 0.20);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", FWD, s * 0.20);
         } else if (this.current === "cheer") {
-            // Happy celebration with both arms raised & lively rhythmic bounce.
-            const beat = Math.sin(t * 7.2) * 0.14;
-            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", OUT_R, s * (1.28 + beat));
-            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * (1.28 - beat));
-            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * 1.15);
-            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", UP, s * 1.15);
+            // Energetic celebration with snappy arm bounce & natural hip/torso lift.
+            const beat = Math.sin(t * 7.6);
             this.rotateWorldAxis("mixamorig:Spine1", axisX, s * -0.06);
-            this.rotateWorldAxis("mixamorig:Head", axisX, s * -0.06 + Math.sin(t * 7.2) * 0.04);
+            this.rotateWorldAxis("mixamorig:Spine1", axisZ, s * beat * 0.035);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", OUT_R, s * (1.28 + beat * 0.14));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * (1.28 - beat * 0.14));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * (1.16 + Math.sin(t * 7.6 - 0.3) * 0.10));
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", UP, s * (1.16 - Math.sin(t * 7.6 - 0.3) * 0.10));
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (-0.06 + beat * 0.04));
         } else if (this.current === "think") {
-            // Thoughtful presenter pose: right hand up toward chin, subtle head tilt.
-            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", FWD, s * 0.92);
-            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.45, 0.85, 0.25), s * 1.10);
+            // Thoughtful presenter pose with subtle pondering drift.
+            const ponder = Math.sin(t * 1.8) * 0.03;
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -0.06);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.12, 0.22, 0.96), s * 0.94);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.45, 0.85, 0.25), s * (1.12 + ponder));
             this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", FWD, s * 0.28);
-            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.6, 0.2, 0.7), s * 0.55);
-            this.rotateWorldAxis("mixamorig:Head", axisZ, s * 0.12);
-            this.rotateWorldAxis("mixamorig:Head", axisY, s * -0.10);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.6, 0.2, 0.7), s * 0.54);
+            this.rotateWorldAxis("mixamorig:Head", axisZ, s * (0.11 + ponder));
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * (-0.09 + Math.sin(t * 1.1) * 0.04));
         } else if (this.current === "shrug") {
-            // Playful both-arms open shrug.
-            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.85, 0.10, 0.45), s * 0.58);
-            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.85, 0.10, 0.45), s * 0.58);
-            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(-0.5, 0.35, 0.8), s * 0.78);
-            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(0.5, 0.35, 0.8), s * 0.78);
-            this.rotateWorldAxis("mixamorig:Head", axisZ, s * 0.09);
+            // Crisp playful shrug with subtle hold-and-settle rhythm.
+            const ph = (t * 0.85) % 1.0;
+            const hold = ph < 0.25 ? Easing.CubicOut(ph / 0.25) : ph < 0.72 ? 1.0 : 1.0 - Easing.CubicInOut((ph - 0.72) / 0.28);
+            const k = s * (0.55 + 0.45 * hold);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.82, 0.12, 0.48), k * 0.60);
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.82, 0.12, 0.48), k * 0.60);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(-0.48, 0.36, 0.80), k * 0.82);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(0.48, 0.36, 0.80), k * 0.82);
+            this.rotateWorldAxis("mixamorig:Head", axisZ, k * 0.09);
+            this.rotateWorldAxis("mixamorig:Head", axisX, k * -0.04);
         } else if (this.current === "thumbs_up") {
-            // Friendly approval gesture forward.
-            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", FWD, s * 0.65);
-            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.1, 0.5, 0.85), s * 0.85);
-            this.rotateWorldAxis("mixamorig:Head", axisX, s * (Math.abs(Math.sin(t * 3.4)) * 0.14 - 0.02));
+            // Snappy confident approval gesture with relaxed left arm poise.
+            const pop = Math.sin(t * 3.2) * 0.05;
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -0.07);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.14, 0.18, 0.96), s * (0.68 + pop));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.10, 0.52, 0.84), s * (0.88 + pop * 0.8));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", FWD, s * 0.14);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", FWD, s * 0.24);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (Math.sin(t * 3.2) * 0.06 + 0.04));
         } else if (isWalk || isRun || this.current === "stage_walk") {
-            // Unified 4-phase human gait cycle for Walk L/R, Run L/R, and Strut:
-            // Heel Strike (toes up) -> Weight-Absorb Flat -> Heel-Off / Toe Push -> Knee-bent Swing.
+            // Continuous C-infinity biomechanical Fourier gait cycle for Walk L/R, Run L/R, and Strut.
+            // Replaces piecewise stops (which caused a stiff "crutch" feel) with smooth human harmonics:
+            //   - Continuous hip pendulum (zero mid-stride freezes)
+            //   - Double-peak knee flexion (soft landing absorption + deep swing clearance)
+            //   - Smooth heel-to-toe ankle rocker + phase-lagged relaxed arm & elbow follow-through
             const isStrut = this.current === "stage_walk";
             const fwd = isStrut ? new Vector3(0, 0, 1) : moveDir;
             const bck = fwd.clone().negate();
+            const rightAxis = new Vector3().crossVectors(UP, fwd).normalize();
             const toeDown = new Vector3(fwd.x * 0.66, -0.75, fwd.z * 0.66).normalize();
-            const rate = isRun ? 1.55 : isStrut ? 0.92 : 0.96;
+            const rate = isRun ? 1.52 : isStrut ? 0.90 : 0.94;
             const cycle = (t * rate) % 1.0;
-            const hipMax = isRun ? 0.40 : isStrut ? 0.24 : 0.30;
-            const kneeMax = isRun ? 0.64 : isStrut ? 0.38 : 0.48;
-            const ankleUpMax = isRun ? 0.28 : 0.24;
-            const ankleDownMax = isRun ? 0.42 : isStrut ? 0.28 : 0.34;
-            const armAmp = isRun ? 0.58 : isStrut ? 0.30 : 0.40;
-            const lean = isRun ? 0.14 : isStrut ? 0.0 : -0.02;
-            // Smooth raised-cosine vertical glide: lowest at heel-strike double support, highest at mid-stance.
-            const phaseRad = cycle * Math.PI * 2;
-            const bounce = (0.5 - 0.5 * Math.cos((cycle - 0.04) * Math.PI * 4)) * (isRun ? 0.026 : 0.013) * s;
+            const theta = cycle * Math.PI * 2;
 
-            const smooth = (u: number): number => {
-                const c = Math.max(0, Math.min(1, u));
-                return c * c * (3 - 2 * c);
-            };
-            const applyLeg = (upLeg: string, knee: string, foot: string, toe: string, p: number): void => {
-                const q = ((p % 1) + 1) % 1;
-                let hipAngle = 0;
-                let kneeAngle = 0;
-                let ankleUp = 0;
-                let ankleDown = 0;
-                if (q < 0.20) {
-                    // Heel strike -> soft weight absorption down to flat foot
-                    const u = smooth(q / 0.20);
-                    hipAngle = hipMax * (1 - u * 0.32);
-                    kneeAngle = 0.03 + 0.07 * Math.sin(u * Math.PI);
-                    ankleUp = ankleUpMax * (1 - u);
-                } else if (q < 0.48) {
-                    // Weight-bearing glide from front to back
-                    const u = smooth((q - 0.20) / 0.28);
-                    hipAngle = hipMax * 0.68 - u * hipMax * 1.38;
-                    kneeAngle = 0.03 * (1 - u);
-                } else if (q < 0.72) {
-                    // Confident heel-off & crisp toe push-off
-                    const u = smooth((q - 0.48) / 0.24);
-                    hipAngle = -hipMax * 0.70 - u * hipMax * 0.30;
-                    kneeAngle = u * kneeMax;
-                    ankleDown = u * ankleDownMax;
-                } else {
-                    // Smooth forward leg swing into the next heel strike
-                    const u = smooth((q - 0.72) / 0.28);
-                    hipAngle = -hipMax + u * hipMax * 2.0;
-                    kneeAngle = kneeMax * (1 - u);
-                    ankleUp = u * ankleUpMax;
-                }
+            // Amplitudes tuned for confident, natural human proportions (never stiff or exaggerated).
+            const hipAmp = isRun ? 0.44 : isStrut ? 0.25 : 0.31;
+            const hipBias = isRun ? 0.06 : 0.02;
+            const kneeSwing = isRun ? 0.92 : isStrut ? 0.46 : 0.56;
+            const kneeAbsorb = isRun ? 0.24 : 0.14;
+            const ankleAmp = isRun ? 0.36 : 0.24;
+            const armAmp = isRun ? 0.62 : isStrut ? 0.30 : 0.40;
+            const lean = isRun ? 0.13 : isStrut ? 0.0 : 0.02;
+
+            // Smooth double-frequency vertical center-of-mass glide (lowest on double support, highest at mid-stance).
+            const bounce = (0.5 - 0.5 * Math.cos(2 * theta - 0.28)) * (isRun ? 0.024 : 0.011) * s;
+            const lateralShift = Math.sin(theta) * (isRun ? 0.004 : 0.006) * s;
+
+            const applyLeg = (upLeg: string, knee: string, foot: string, toe: string, phaseOffset: number): void => {
+                const ph = theta + phaseOffset;
+                // Continuous hip curve: smooth forward reach -> steady push-back -> effortless forward swing.
+                const hipAngle = hipBias + hipAmp * (Math.cos(ph) + 0.10 * Math.cos(2 * ph - 0.4));
+
+                // Double-peak human knee curve (always >= 0.03 so knees never snap rigidly straight!):
+                //   1) soft loading bend around ph ≈ 0.85 rad (heel contact absorption)
+                //   2) smooth deep swing bend around ph ≈ 4.55 rad (toe clears floor effortlessly)
+                const bump = (center: number, width: number): number => {
+                    const d = Math.atan2(Math.sin(ph - center), Math.cos(ph - center));
+                    return Math.exp(-Math.pow(d / width, 2));
+                };
+                const kneeAngle = 0.035 + kneeAbsorb * bump(0.82, 0.52) + kneeSwing * bump(4.52, 0.78);
+
+                // Smooth 3-rocker ankle: toes up at heel strike (ph≈0), push-off down (ph≈3.15), relaxed lift in swing.
+                const ankle = ankleAmp * (0.65 * Math.cos(ph - 0.15) + 0.35 * Math.sin(ph * 2 - 0.5));
+
                 if (hipAngle >= 0) {
                     this.bendWorld(upLeg, knee, fwd, s * hipAngle);
                 } else {
@@ -538,48 +571,57 @@ export class XiaoLiuDirector {
                 if (kneeAngle > 0.005) {
                     this.bendWorld(knee, foot, bck, s * kneeAngle);
                 }
-                if (ankleUp > 0.005) {
-                    this.bendWorld(foot, toe, UP, s * ankleUp);
-                } else if (ankleDown > 0.005) {
-                    this.bendWorld(foot, toe, toeDown, s * ankleDown);
+                if (ankle > 0.005) {
+                    this.bendWorld(foot, toe, UP, s * ankle);
+                } else if (ankle < -0.005) {
+                    this.bendWorld(foot, toe, toeDown, s * -ankle);
                 }
             };
 
-            // Align arm swing & torso counter-twist IN PHASE with opposite legs (left leg fwd -> right arm fwd).
-            const armPhase = Math.cos(phaseRad - 0.18);
-            const twist = Math.sin(phaseRad - 0.18);
+            // Opposite arm swing slightly lags the legs (~0.20 rad) for fluid organic follow-through.
+            const armWave = Math.cos(theta - 0.20);
+            const torsoTwist = Math.sin(theta - 0.20);
+            const weightList = Math.sin(theta);
+
+            // Apply smooth vertical weight glide + subtle side-to-side shift onto stance foot.
             this.model.position.y = this.basePosY + bounce;
+            this.model.position.x = lateralShift * rightAxis.x;
+            this.model.position.z = lateralShift * rightAxis.z;
             this.model.updateMatrixWorld(true);
 
             if (isStrut) {
-                this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -armPhase * 0.08);
-                this.rotateWorldAxis("mixamorig:Spine", axisZ, s * twist * 0.024);
-                this.rotateWorldAxis("mixamorig:Head", axisY, s * armPhase * 0.06);
+                this.rotateWorldAxis("mixamorig:Spine", fwd, s * weightList * 0.030);
+                this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -armWave * 0.085);
+                this.rotateWorldAxis("mixamorig:Spine1", fwd, s * -weightList * 0.022);
+                this.rotateWorldAxis("mixamorig:Head", axisY, s * armWave * 0.065);
+                this.rotateWorldAxis("mixamorig:Head", rightAxis, s * Math.cos(2 * theta) * 0.012);
             } else {
-                // Proud, relaxed posture with hip-to-shoulder counter-rotation while keeping face directed toward the viewer (+Z).
+                // Confident, fluid posture: hip/chest counter-twist + subtle stance tilt while face stays toward user (+Z).
                 const sideSign = isLeft ? 1 : -1;
                 const chestTurn = sideSign * 0.21;
                 const neckTurn = sideSign * 0.38;
                 const headTurn = sideSign * 0.46;
-                this.rotateWorldAxis("mixamorig:Spine", axisZ, sideSign * lean * s);
-                this.rotateWorldAxis("mixamorig:Spine1", axisY, s * (chestTurn - armPhase * (isRun ? 0.08 : 0.07)));
-                this.rotateWorldAxis("mixamorig:Spine1", axisX, s * twist * 0.022);
+                this.rotateWorldAxis("mixamorig:Spine", rightAxis, s * lean);
+                this.rotateWorldAxis("mixamorig:Spine", fwd, s * weightList * (isRun ? 0.032 : 0.026));
+                this.rotateWorldAxis("mixamorig:Spine1", axisY, s * (chestTurn - armWave * (isRun ? 0.095 : 0.085)));
+                this.rotateWorldAxis("mixamorig:Spine1", fwd, s * -weightList * (isRun ? 0.020 : 0.018));
+                this.rotateWorldAxis("mixamorig:Spine1", rightAxis, s * torsoTwist * 0.016);
                 this.rotateWorldAxis("mixamorig:Neck", axisY, s * neckTurn);
-                this.rotateWorldAxis("mixamorig:Head", axisY, s * (headTurn + armPhase * (isRun ? 0.04 : 0.05)));
-                this.rotateWorldAxis("mixamorig:Head", axisZ, sideSign * -lean * 0.5 * s);
-                this.rotateWorldAxis("mixamorig:Head", axisX, s * Math.cos(phaseRad * 2) * 0.014);
+                this.rotateWorldAxis("mixamorig:Head", axisY, s * (headTurn + armWave * (isRun ? 0.04 : 0.055)));
+                this.rotateWorldAxis("mixamorig:Head", axisZ, sideSign * -0.015 * s);
+                this.rotateWorldAxis("mixamorig:Head", axisX, s * Math.cos(2 * theta - 0.3) * 0.016);
             }
 
-            applyLeg("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot", "mixamorig:LeftToeBase", cycle);
-            applyLeg("mixamorig:RightUpLeg", "mixamorig:RightLeg", "mixamorig:RightFoot", "mixamorig:RightToeBase", cycle + 0.5);
+            applyLeg("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot", "mixamorig:LeftToeBase", 0);
+            applyLeg("mixamorig:RightUpLeg", "mixamorig:RightLeg", "mixamorig:RightFoot", "mixamorig:RightToeBase", Math.PI);
 
-            // Dynamic opposite arm swing: more elbow bend on the forward swing, relaxed extension on backswing.
-            const rightSwing = armPhase;
-            const leftSwing = -armPhase;
+            // Continuous opposite arm pendulum with natural elbow bend lag (straighter on backswing, bent on fwd swing).
+            const rightSwing = armWave;
+            const leftSwing = -armWave;
             this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", rightSwing >= 0 ? fwd : bck, s * Math.abs(rightSwing) * armAmp);
             this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", leftSwing >= 0 ? fwd : bck, s * Math.abs(leftSwing) * armAmp);
-            const rElbow = isRun ? 0.98 : 0.16 + Math.max(0, rightSwing) * 0.30;
-            const lElbow = isRun ? 0.98 : 0.16 + Math.max(0, leftSwing) * 0.30;
+            const rElbow = isRun ? 0.96 + 0.14 * Math.sin(theta - 0.55) : 0.14 + 0.32 * (0.5 + 0.5 * Math.cos(theta - 0.55));
+            const lElbow = isRun ? 0.96 - 0.14 * Math.sin(theta - 0.55) : 0.14 + 0.32 * (0.5 - 0.5 * Math.cos(theta - 0.55));
             this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", fwd, s * rElbow);
             this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", fwd, s * lElbow);
         } else if (this.current === "keynote_steeple") {
@@ -611,34 +653,40 @@ export class XiaoLiuDirector {
             this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(-0.65, 0.35, 0.68), s * 0.48);
             this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(0.65, 0.35, 0.68), s * 0.48);
         } else if (this.current === "counting") {
-            // Keynote bullet-point 1-2-3 cadence.
-            const beat = Math.floor(t * 1.35) % 3;
-            const tap = Math.max(0, Math.sin(t * 1.35 * Math.PI * 2));
-            const height = beat === 0 ? 0.58 : beat === 1 ? 0.78 : 0.96;
-            this.rotateWorldAxis("mixamorig:Head", axisX, s * tap * 0.09);
-            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * (beat - 1) * -0.08);
-            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.22, 0.25, 0.94), s * (0.55 + height * 0.28));
-            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.05, 0.68, 0.72), s * (0.65 + tap * 0.32));
-            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", FWD, s * 0.45);
-            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.25, 0.35, 0.90), s * 0.58);
+            // Keynote bullet-point 1-2-3 cadence with smooth eased transitions between beats.
+            const raw = t * 1.25;
+            const beat = Math.floor(raw) % 3;
+            const frac = raw - Math.floor(raw);
+            const tap = Math.sin(frac * Math.PI);
+            const easeBeat = (beat + Easing.CubicOut(Math.min(1, frac / 0.35))) / 2.0;
+            const height = 0.54 + Math.min(1, easeBeat) * 0.38;
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * tap * 0.075);
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * (Math.sin(raw * Math.PI * 0.66) * -0.09));
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.22, 0.24, 0.94), s * (0.56 + height * 0.26));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.05, 0.68, 0.72), s * (0.64 + tap * 0.28));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", FWD, s * 0.40);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.25, 0.35, 0.90), s * 0.52);
         } else if (this.current === "are_you_ok") {
-            // Lei Jun energetic crowd greeting — warm sweeping right-hand hello & friendly nod.
-            const wave = Math.sin(t * 4.6) * 0.16;
-            this.rotateWorldAxis("mixamorig:Spine", axisX, s * 0.07);
-            this.rotateWorldAxis("mixamorig:Head", axisY, s * Math.sin(t * 2.3) * 0.14);
-            this.rotateWorldAxis("mixamorig:Head", axisX, s * (Math.abs(Math.sin(t * 4.6)) * 0.08 - 0.02));
-            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", OUT_R, s * (0.98 + wave));
-            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(-0.35, 0.78, 0.52), s * (0.92 + wave));
-            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * 0.52);
-            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", FWD, s * 0.55);
+            // Lei Jun energetic crowd greeting — warm sweeping right-hand hello with lagged forearm & bounce.
+            const wave = Math.sin(t * 5.2);
+            const waveLag = Math.sin(t * 5.2 - 0.32);
+            this.rotateWorldAxis("mixamorig:Spine", axisX, s * 0.06);
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -0.08);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * Math.sin(t * 2.4) * 0.14);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (Math.sin(t * 5.2) * 0.05 + 0.02));
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", OUT_R, s * (0.98 + wave * 0.12));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(-0.35, 0.78, 0.52), s * (0.92 + waveLag * 0.18));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * 0.42);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", FWD, s * 0.46);
         } else if (this.current === "clap") {
-            // Warm appreciative keynote applause (rhythmically opening/closing without clipping).
-            const clap = Math.abs(Math.sin(t * 6.0));
-            this.rotateWorldAxis("mixamorig:Head", axisX, s * (0.06 + clap * 0.05));
-            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.18, 0.12, 0.96), s * 0.68);
-            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.18, 0.12, 0.96), s * 0.68);
-            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.68, 0.32, 0.65), s * (0.68 + clap * 0.28));
-            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.68, 0.32, 0.65), s * (0.68 + clap * 0.28));
+            // Crisp natural keynote applause with smooth rhythmic wrist follow-through.
+            const clap = 0.5 - 0.5 * Math.cos(t * 11.5);
+            this.rotateWorldAxis("mixamorig:Spine1", axisX, s * 0.04);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (0.05 + clap * 0.04));
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.18, 0.14, 0.96), s * 0.70);
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.18, 0.14, 0.96), s * 0.70);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.68, 0.34, 0.65), s * (0.72 + clap * 0.26));
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.68, 0.34, 0.65), s * (0.72 + clap * 0.26));
         } else if (this.current === "unveil") {
             // Dramatic product reveal: pause gathered at center, then sweep both arms gracefully wide.
             const p = (t * 0.55) % 1.0;
