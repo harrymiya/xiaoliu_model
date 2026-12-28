@@ -23,11 +23,11 @@ export function mountXiaoLiuControls(director: XiaoLiuDirector): { sync: () => v
     };
 
     const actionRow1 = makeActionRow(director.actions.slice(0, 7));
-    const actionRow2 = makeActionRow(director.actions.slice(7, 12));
-    const actionRow3 = makeActionRow(director.actions.slice(12, 16));
-    const keynoteRow = makeActionRow(director.actions.slice(16, 22));
-    const keynoteRow2 = makeActionRow(director.actions.slice(22, 29));
-    const concertRow = makeActionRow(director.actions.slice(29));
+    const actionRow2 = makeActionRow(director.actions.slice(7, 13));
+    const actionRow3 = makeActionRow(director.actions.slice(13, 17));
+    const keynoteRow = makeActionRow(director.actions.slice(17, 23));
+    const keynoteRow2 = makeActionRow(director.actions.slice(23, 30));
+    const concertRow = makeActionRow(director.actions.slice(30));
 
     const exprRow = document.createElement("div");
     exprRow.className = "stage-row";

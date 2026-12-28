@@ -16,6 +16,7 @@ export type XiaoLiuAction =
     | "think"
     | "shrug"
     | "thumbs_up"
+    | "headache"
     | "walk_left"
     | "walk_right"
     | "run_left"
@@ -73,6 +74,7 @@ const ACTION_LIST: { id: XiaoLiuAction; label: string }[] = [
     { id: "think", label: "Think" },
     { id: "shrug", label: "Shrug" },
     { id: "thumbs_up", label: "Like" },
+    { id: "headache", label: "Headache" },
     { id: "walk_left", label: "Walk L" },
     { id: "walk_right", label: "Walk R" },
     { id: "run_left", label: "Run L" },
@@ -776,6 +778,19 @@ export class XiaoLiuDirector {
             this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", OUT_L, s * (1.02 + sweep));
             this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", UP, s * 0.38);
             this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", UP, s * 0.38);
+        } else if (this.current === "headache") {
+            // Sad, weary headache pose: slumped shoulders, lowered head, right hand gently rubbing forehead.
+            const sigh = Math.sin(t * 1.8);
+            const rub = Math.sin(t * 2.4) * 0.055;
+            this.rotateWorldAxis("mixamorig:Spine", axisX, s * (0.14 + sigh * 0.025));
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -0.05);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (0.24 + sigh * 0.045));
+            this.rotateWorldAxis("mixamorig:Head", axisZ, s * (-0.09 + Math.sin(t * 1.2) * 0.025));
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * Math.sin(t * 1.1) * 0.06);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.26, 0.58, 0.78), s * 1.04);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.46, 0.84, 0.28), s * (1.28 + rub));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.22, -0.35, 0.65), s * 0.22);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", FWD, s * 0.28);
         }
 
         // Smoothly tween-slerp every bone from the snapshot pose into the target pose during action transitions.
@@ -904,6 +919,11 @@ export class XiaoLiuDirector {
             smileCurve = -0.008;
             browArch = 0.72;
             this.rotateWorldAxis("mixamorig:Head", axisX, 0.08);
+        } else if (this.current === "headache") {
+            mouthZ *= 0.90;
+            mouthY *= 0.92;
+            smileCurve = baseFlatten - 0.0050;
+            browArch = 0.86;
         }
 
         // ONE shared 3D displacement function applied identically at the lip boundary on BOTH
@@ -980,7 +1000,7 @@ export class XiaoLiuDirector {
             this.mouthInterior.setOpenAmount(openAmt, mouthZ, jawDrop * 0.42, mouthPucker * 0.85, mouthDisp);
         }
         // Slant eyebrows clearly for Sad (/ \) and Angry (\ /) while keeping them seated over the forehead cutout.
-        const browSlant = this.expr === "sad" ? -0.22 : this.expr === "angry" ? 0.24 : 0;
+        const browSlant = this.expr === "sad" || this.current === "headache" ? -0.22 : this.expr === "angry" ? 0.24 : 0;
         if (this.browL !== undefined && this.browLRest !== undefined) {
             const pos = this.browL.geometry.getAttribute("position");
             if (pos !== undefined) {
