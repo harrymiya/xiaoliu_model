@@ -26,8 +26,8 @@ export function mountXiaoLiuControls(director: XiaoLiuDirector): { sync: () => v
     const actionRow2 = makeActionRow(director.actions.slice(7, 12));
     const actionRow3 = makeActionRow(director.actions.slice(12, 16));
     const keynoteRow = makeActionRow(director.actions.slice(16, 22));
-    const keynoteRow2 = makeActionRow(director.actions.slice(22, 28));
-    const concertRow = makeActionRow(director.actions.slice(28));
+    const keynoteRow2 = makeActionRow(director.actions.slice(22, 29));
+    const concertRow = makeActionRow(director.actions.slice(29));
 
     const exprRow = document.createElement("div");
     exprRow.className = "stage-row";

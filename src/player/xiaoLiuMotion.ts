@@ -28,6 +28,7 @@ export type XiaoLiuAction =
     | "clap"
     | "unveil"
     | "point_screen"
+    | "raise_point"
     | "data_peak"
     | "compare_ab"
     | "hold_product"
@@ -84,6 +85,7 @@ const ACTION_LIST: { id: XiaoLiuAction; label: string }[] = [
     { id: "clap", label: "Applause" },
     { id: "unveil", label: "Unveil" },
     { id: "point_screen", label: "Screen" },
+    { id: "raise_point", label: "Point Up" },
     { id: "data_peak", label: "Growth" },
     { id: "compare_ab", label: "A vs B" },
     { id: "hold_product", label: "Hold It" },
@@ -657,6 +659,18 @@ export class XiaoLiuDirector {
             this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(-0.58, 0.68, 0.42), s * (0.42 + pulse * 0.6));
             this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.32, 0.10, 0.92), s * 0.36);
             this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.22, 0.32, 0.90), s * 0.48);
+        } else if (this.current === "raise_point") {
+            // Raise right hand high to point directly at screen content above/ahead while facing the audience.
+            const tap = Math.sin(t * 2.8) * 0.06;
+            const glance = Math.sin(t * 1.4) * 0.05;
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -0.06);
+            this.rotateWorldAxis("mixamorig:Spine1", axisX, s * -0.03);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (-0.11 + glance));
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * (-0.08 + glance * 0.6));
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.34, 0.88, 0.34), s * (1.16 + tap));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(-0.22, 0.92, 0.32), s * (0.36 + tap * 0.8));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", FWD, s * 0.24);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.18, 0.26, 0.94), s * 0.38);
         } else if (this.current === "data_peak") {
             // Upward growth curve sweep illustrating surging metrics, with confident nod.
             const p = (t * 0.72) % 1.0;
@@ -802,14 +816,14 @@ export class XiaoLiuDirector {
         let jawDrop = 0;
         let browArch = 1.0;
 
-        // Distinct yet restrained viseme tuples: [openY, widthZ, cornerCurve, jawDrop, lipPuckerX]
+        // Distinct, cleanly opening viseme tuples: [openY, widthZ, cornerCurve, jawDrop, lipPuckerX]
         const visemeShapes = (v: XiaoLiuViseme): [number, number, number, number, number] => {
-            if (v === "a") { return [1.36, 0.96, 0.0000, -0.0032, 0.0004]; }
-            if (v === "o") { return [1.22, 0.78, -0.0005, -0.0022, 0.0020]; }
-            if (v === "e") { return [1.16, 1.09, 0.0004, -0.0014, -0.0004]; }
-            if (v === "i") { return [0.98, 1.12, 0.0006, -0.0002, -0.0005]; }
-            if (v === "u") { return [1.06, 0.74, -0.0004, -0.0012, 0.0022]; }
-            if (v === "m") { return [0.82, 0.94, 0.0000, 0.0002, 0.0006]; }
+            if (v === "a") { return [1.52, 0.96, 0.0000, -0.0044, 0.0005]; }
+            if (v === "o") { return [1.38, 0.78, -0.0004, -0.0032, 0.0022]; }
+            if (v === "e") { return [1.26, 1.09, 0.0004, -0.0018, -0.0004]; }
+            if (v === "i") { return [1.06, 1.12, 0.0005, -0.0004, -0.0005]; }
+            if (v === "u") { return [1.16, 0.74, -0.0004, -0.0016, 0.0024]; }
+            if (v === "m") { return [0.80, 0.94, 0.0000, 0.0002, 0.0006]; }
             return [1.00, 1.00, 0.0000, 0.0000, 0.0000];
         };
 
@@ -909,17 +923,18 @@ export class XiaoLiuDirector {
                     const ry = this.faceRest[i * 3 + 1];
                     const rz = this.faceRest[i * 3 + 2];
                     if (rx > 0.025 && ry > 0.635 && ry < 0.738 && Math.abs(rz) < 0.092) {
-                        // Track the curved rest mouth rim so corners stay at w = 1.0 (no tear when flattening),
-                        // decay smoothly to 0 before the lower eyelids (y ≈ 0.743), and only guard the nose base (|z| < ~0.022).
+                        // Track the curved rest mouth rim so EVERY face vertex within 3mm of the lips has w = 1.000
+                        // (zero gaps when opening/flattening), decay smoothly to 0 before the lower eyelids (y ≈ 0.743),
+                        // and keep nose guard tightly scoped directly under the nose base (|z| < 0.022, y >= 0.7128).
                         const corner = Math.min(1, Math.abs(rz) / 0.036);
-                        const rimCenterY = 0.6911 + 0.0085 * corner * corner;
-                        const distY = Math.max(0, Math.abs(ry - rimCenterY) - 0.0065);
-                        const distZ = Math.max(0, Math.abs(rz) - 0.038);
+                        const rimCenterY = 0.6914 + 0.0085 * corner * corner;
+                        const distY = Math.max(0, Math.abs(ry - rimCenterY) - 0.0072);
+                        const distZ = Math.max(0, Math.abs(rz) - 0.039);
                         const ySpread = ry > rimCenterY ? 0.032 : 0.044;
                         const d = Math.hypot(distY / ySpread, distZ / 0.052);
                         const k = Math.max(0, 1 - d);
-                        const noseSpan = 1 - Math.max(0, Math.min(1, (Math.abs(rz) - 0.020) / 0.012));
-                        const underNose = Math.max(0, Math.min(1, (0.7125 - ry) / 0.014));
+                        const noseSpan = 1 - Math.max(0, Math.min(1, (Math.abs(rz) - 0.017) / 0.008));
+                        const underNose = Math.max(0, Math.min(1, (0.7128 - ry) / 0.011));
                         const noseGuard = 1 - noseSpan * (1 - underNose);
                         const w = k * k * (3 - 2 * k) * noseGuard;
                         const [mdx, mdy, mdz] = mouthDisp(ry, rz);
@@ -957,9 +972,9 @@ export class XiaoLiuDirector {
                 ? this.manualViseme !== "m" && this.manualViseme !== "rest"
                 : (isTalking || this.expr === "happy" || this.expr === "surprised");
             const openAmt = shouldOpen
-                ? Math.max(0, (mouthY - 1.05) / 0.90) + Math.max(0, -jawDrop / 0.010) * 0.35
+                ? Math.max(0, (mouthY - 1.02) / 0.72) + Math.max(0, -jawDrop / 0.008) * 0.32
                 : 0;
-            this.mouthInterior.setOpenAmount(openAmt, mouthZ);
+            this.mouthInterior.setOpenAmount(openAmt, mouthZ, jawDrop * 0.42, mouthPucker * 0.85, mouthDisp);
         }
         // Slant eyebrows clearly for Sad (/ \) and Angry (\ /) while keeping them seated over the forehead cutout.
         const browSlant = this.expr === "sad" ? -0.22 : this.expr === "angry" ? 0.24 : 0;
