@@ -26,6 +26,12 @@ export type XiaoLiuAction =
     | "counting"
     | "are_you_ok"
     | "clap"
+    | "unveil"
+    | "point_screen"
+    | "data_peak"
+    | "compare_ab"
+    | "hold_product"
+    | "heart_thanks"
     | "mic_hold"
     | "mic_crowd"
     | "air_punch"
@@ -76,6 +82,12 @@ const ACTION_LIST: { id: XiaoLiuAction; label: string }[] = [
     { id: "counting", label: "1-2-3" },
     { id: "are_you_ok", label: "R U OK" },
     { id: "clap", label: "Applause" },
+    { id: "unveil", label: "Unveil" },
+    { id: "point_screen", label: "Screen" },
+    { id: "data_peak", label: "Growth" },
+    { id: "compare_ab", label: "A vs B" },
+    { id: "hold_product", label: "Hold It" },
+    { id: "heart_thanks", label: "Thanks" },
     { id: "mic_hold", label: "Mic Hold" },
     { id: "mic_crowd", label: "Sing!" },
     { id: "air_punch", label: "Drop It" },
@@ -120,6 +132,7 @@ export class XiaoLiuDirector {
     private browLRest: Float32Array | undefined;
     private browRRest: Float32Array | undefined;
     private mouthCenterY = 0.696;
+    private talkBlend = 0;
     private sequence: { action: XiaoLiuAction; duration: number }[] = [];
     private seqIndex = 0;
     private seqTimer = 0;
@@ -460,21 +473,22 @@ export class XiaoLiuDirector {
             this.rotateWorldAxis("mixamorig:Head", axisX, s * (Math.abs(Math.sin(t * 3.4)) * 0.14 - 0.02));
         } else if (isWalk || isRun || this.current === "stage_walk") {
             // Unified 4-phase human gait cycle for Walk L/R, Run L/R, and Strut:
-            // Heel Strike (toes up) -> Foot Flat -> Heel-Off / Toe Push -> Knee-bent Swing.
+            // Heel Strike (toes up) -> Weight-Absorb Flat -> Heel-Off / Toe Push -> Knee-bent Swing.
             const isStrut = this.current === "stage_walk";
             const fwd = isStrut ? new Vector3(0, 0, 1) : moveDir;
             const bck = fwd.clone().negate();
             const toeDown = new Vector3(fwd.x * 0.66, -0.75, fwd.z * 0.66).normalize();
-            const rate = isRun ? 1.55 : isStrut ? 0.92 : 1.05;
+            const rate = isRun ? 1.55 : isStrut ? 0.92 : 0.96;
             const cycle = (t * rate) % 1.0;
-            const hipMax = isRun ? 0.38 : 0.22;
-            const kneeMax = isRun ? 0.62 : 0.36;
-            const ankleUpMax = isRun ? 0.28 : 0.22;
-            const ankleDownMax = isRun ? 0.42 : 0.28;
-            const armAmp = isRun ? 0.56 : 0.28;
-            const elbowBend = isRun ? 0.95 : 0.28;
-            const lean = isRun ? 0.14 : isStrut ? 0.0 : 0.04;
-            const bounce = Math.abs(Math.sin(cycle * Math.PI * 2)) * (isRun ? 0.026 : 0.011) * s;
+            const hipMax = isRun ? 0.40 : isStrut ? 0.24 : 0.30;
+            const kneeMax = isRun ? 0.64 : isStrut ? 0.38 : 0.48;
+            const ankleUpMax = isRun ? 0.28 : 0.24;
+            const ankleDownMax = isRun ? 0.42 : isStrut ? 0.28 : 0.34;
+            const armAmp = isRun ? 0.58 : isStrut ? 0.30 : 0.40;
+            const lean = isRun ? 0.14 : isStrut ? 0.0 : -0.02;
+            // Smooth raised-cosine vertical glide: lowest at heel-strike double support, highest at mid-stance.
+            const phaseRad = cycle * Math.PI * 2;
+            const bounce = (0.5 - 0.5 * Math.cos((cycle - 0.04) * Math.PI * 4)) * (isRun ? 0.026 : 0.013) * s;
 
             const smooth = (u: number): number => {
                 const c = Math.max(0, Math.min(1, u));
@@ -486,22 +500,26 @@ export class XiaoLiuDirector {
                 let kneeAngle = 0;
                 let ankleUp = 0;
                 let ankleDown = 0;
-                if (q < 0.22) {
-                    const u = smooth(q / 0.22);
-                    hipAngle = hipMax * (1 - u * 0.35);
-                    kneeAngle = 0.04 * (1 - u);
+                if (q < 0.20) {
+                    // Heel strike -> soft weight absorption down to flat foot
+                    const u = smooth(q / 0.20);
+                    hipAngle = hipMax * (1 - u * 0.32);
+                    kneeAngle = 0.03 + 0.07 * Math.sin(u * Math.PI);
                     ankleUp = ankleUpMax * (1 - u);
-                } else if (q < 0.50) {
-                    const u = smooth((q - 0.22) / 0.28);
-                    hipAngle = hipMax * 0.65 - u * hipMax * 1.30;
-                    kneeAngle = 0.04 * Math.sin(u * Math.PI);
-                } else if (q < 0.74) {
-                    const u = smooth((q - 0.50) / 0.24);
-                    hipAngle = -hipMax * 0.65 - u * hipMax * 0.35;
+                } else if (q < 0.48) {
+                    // Weight-bearing glide from front to back
+                    const u = smooth((q - 0.20) / 0.28);
+                    hipAngle = hipMax * 0.68 - u * hipMax * 1.38;
+                    kneeAngle = 0.03 * (1 - u);
+                } else if (q < 0.72) {
+                    // Confident heel-off & crisp toe push-off
+                    const u = smooth((q - 0.48) / 0.24);
+                    hipAngle = -hipMax * 0.70 - u * hipMax * 0.30;
                     kneeAngle = u * kneeMax;
                     ankleDown = u * ankleDownMax;
                 } else {
-                    const u = smooth((q - 0.74) / 0.26);
+                    // Smooth forward leg swing into the next heel strike
+                    const u = smooth((q - 0.72) / 0.28);
                     hipAngle = -hipMax + u * hipMax * 2.0;
                     kneeAngle = kneeMax * (1 - u);
                     ankleUp = u * ankleUpMax;
@@ -521,26 +539,39 @@ export class XiaoLiuDirector {
                 }
             };
 
-            const sway = Math.sin(cycle * Math.PI * 2);
+            // Align arm swing & torso counter-twist IN PHASE with opposite legs (left leg fwd -> right arm fwd).
+            const armPhase = Math.cos(phaseRad - 0.18);
+            const twist = Math.sin(phaseRad - 0.18);
             this.model.position.y = this.basePosY + bounce;
             this.model.updateMatrixWorld(true);
 
             if (isStrut) {
-                this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -sway * 0.06);
-                this.rotateWorldAxis("mixamorig:Spine", axisZ, s * sway * 0.02);
-                this.rotateWorldAxis("mixamorig:Head", axisY, s * sway * 0.05);
+                this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -armPhase * 0.08);
+                this.rotateWorldAxis("mixamorig:Spine", axisZ, s * twist * 0.024);
+                this.rotateWorldAxis("mixamorig:Head", axisY, s * armPhase * 0.06);
             } else {
-                this.rotateWorldAxis("mixamorig:Spine", axisZ, (isLeft ? 1 : -1) * lean * s);
+                // Proud, relaxed posture with smooth hip-to-shoulder counter-rotation & steady head gaze.
+                const sideSign = isLeft ? 1 : -1;
+                this.rotateWorldAxis("mixamorig:Spine", axisZ, sideSign * lean * s);
+                this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -armPhase * (isRun ? 0.11 : 0.095));
+                this.rotateWorldAxis("mixamorig:Spine1", axisX, s * twist * 0.022);
+                this.rotateWorldAxis("mixamorig:Head", axisY, s * armPhase * (isRun ? 0.06 : 0.075));
+                this.rotateWorldAxis("mixamorig:Head", axisZ, sideSign * -lean * 0.5 * s);
+                this.rotateWorldAxis("mixamorig:Head", axisX, s * Math.cos(phaseRad * 2) * 0.014);
             }
 
             applyLeg("mixamorig:LeftUpLeg", "mixamorig:LeftLeg", "mixamorig:LeftFoot", "mixamorig:LeftToeBase", cycle);
             applyLeg("mixamorig:RightUpLeg", "mixamorig:RightLeg", "mixamorig:RightFoot", "mixamorig:RightToeBase", cycle + 0.5);
 
-            // Opposite arm swing + bent elbows.
-            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", sway >= 0 ? fwd : bck, s * Math.abs(sway) * armAmp);
-            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", sway >= 0 ? bck : fwd, s * Math.abs(sway) * armAmp);
-            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", fwd, s * elbowBend);
-            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", fwd, s * elbowBend);
+            // Dynamic opposite arm swing: more elbow bend on the forward swing, relaxed extension on backswing.
+            const rightSwing = armPhase;
+            const leftSwing = -armPhase;
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", rightSwing >= 0 ? fwd : bck, s * Math.abs(rightSwing) * armAmp);
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", leftSwing >= 0 ? fwd : bck, s * Math.abs(leftSwing) * armAmp);
+            const rElbow = isRun ? 0.98 : 0.16 + Math.max(0, rightSwing) * 0.30;
+            const lElbow = isRun ? 0.98 : 0.16 + Math.max(0, leftSwing) * 0.30;
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", fwd, s * rElbow);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", fwd, s * lElbow);
         } else if (this.current === "keynote_steeple") {
             // Steve Jobs classic poised founder "steeple" — forearms symmetrically angled inward before chest.
             this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.35, 0.08, 0.90), s * 0.62);
@@ -598,6 +629,74 @@ export class XiaoLiuDirector {
             this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.18, 0.12, 0.96), s * 0.68);
             this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.68, 0.32, 0.65), s * (0.68 + clap * 0.28));
             this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.68, 0.32, 0.65), s * (0.68 + clap * 0.28));
+        } else if (this.current === "unveil") {
+            // Dramatic product reveal: pause gathered at center, then sweep both arms gracefully wide.
+            const p = (t * 0.55) % 1.0;
+            const open = p < 0.25 ? Easing.CubicInOut(p / 0.25) : p < 0.78 ? 1.0 : 1.0 - Easing.CubicInOut((p - 0.78) / 0.22);
+            const breathe = Math.sin(t * 2.2) * 0.04;
+            this.rotateWorldAxis("mixamorig:Spine1", axisX, s * (-0.06 * open + 0.02));
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (-0.07 * open));
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * Math.sin(t * 1.1) * 0.08);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.78 * open - 0.18, 0.22, 0.62), s * (0.62 + open * 0.38 + breathe));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.78 * open + 0.18, 0.22, 0.62), s * (0.62 + open * 0.38 + breathe));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(-0.55 * open + 0.45 * (1 - open), 0.34, 0.72), s * (0.52 + 0.28 * (1 - open)));
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(0.55 * open - 0.45 * (1 - open), 0.34, 0.72), s * (0.52 + 0.28 * (1 - open)));
+        } else if (this.current === "point_screen") {
+            // Presenter gesturing gracefully up toward the keynote slide behind/beside them.
+            const pulse = Math.sin(t * 2.4) * 0.06;
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -0.22);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * -0.24);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * -0.10);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.62, 0.56, 0.52), s * (0.98 + pulse));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(-0.58, 0.68, 0.42), s * (0.42 + pulse * 0.6));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.32, 0.10, 0.92), s * 0.36);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.22, 0.32, 0.90), s * 0.48);
+        } else if (this.current === "data_peak") {
+            // Upward growth curve sweep illustrating surging metrics, with confident nod.
+            const p = (t * 0.72) % 1.0;
+            const rise = p < 0.65 ? Easing.CubicInOut(p / 0.65) : 1.0 - Easing.CubicInOut((p - 0.65) / 0.35);
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * (-0.10 + rise * 0.18));
+            this.rotateWorldAxis("mixamorig:Spine", axisX, s * (-0.04 * rise + 0.03));
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (-0.05 * rise + Math.sin(t * 3.0) * 0.03));
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.32 - rise * 0.22, -0.10 + rise * 0.92, 0.82), s * (0.48 + rise * 0.68));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(-0.18, 0.28 + rise * 0.68, 0.68), s * (0.55 + rise * 0.25));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", FWD, s * 0.28);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.28, 0.28, 0.92), s * 0.42);
+        } else if (this.current === "compare_ab") {
+            // Alternating balance-scale gesture comparing Option A vs Option B / old vs new.
+            const sway = Math.sin(t * 2.2);
+            const rLift = Math.max(0, sway);
+            const lLift = Math.max(0, -sway);
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -sway * 0.14);
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * -sway * 0.16);
+            this.rotateWorldAxis("mixamorig:Head", axisZ, s * sway * 0.04);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.42, 0.08 + rLift * 0.26, 0.88), s * (0.58 + rLift * 0.22));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.42, 0.08 + lLift * 0.26, 0.88), s * (0.58 + lLift * 0.22));
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(-0.22, 0.35 + rLift * 0.30, 0.88), s * (0.72 + rLift * 0.18));
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(0.22, 0.35 + lLift * 0.30, 0.88), s * (0.72 + lLift * 0.18));
+        } else if (this.current === "hold_product") {
+            // Cradling an invisible flagship device at chest height, turning it gently to admire & show.
+            const turn = Math.sin(t * 1.45);
+            const nod = Math.sin(t * 0.9);
+            this.rotateWorldAxis("mixamorig:Spine", axisX, s * 0.05);
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * turn * 0.10);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (0.12 - Math.max(0, nod) * 0.14));
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * turn * 0.10);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.28, 0.14 + Math.max(0, -turn) * 0.10, 0.94), s * 0.72);
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.28, 0.14 + Math.max(0, turn) * 0.10, 0.94), s * 0.72);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.56, 0.36 + Math.max(0, -turn) * 0.16, 0.72), s * 0.94);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(-0.56, 0.36 + Math.max(0, turn) * 0.16, 0.72), s * 0.94);
+        } else if (this.current === "heart_thanks") {
+            // Sincere closing gratitude: right hand over chest, left arm gently extended, warm bow nod.
+            const breathe = Math.sin(t * 1.8) * 0.04;
+            this.rotateWorldAxis("mixamorig:Spine", axisX, s * (0.10 + breathe * 0.4));
+            this.rotateWorldAxis("mixamorig:Spine1", axisY, s * 0.08);
+            this.rotateWorldAxis("mixamorig:Head", axisX, s * (0.12 + breathe * 0.5));
+            this.rotateWorldAxis("mixamorig:Head", axisY, s * Math.sin(t * 1.1) * 0.08);
+            this.bendWorld("mixamorig:RightArm", "mixamorig:RightForeArm", new Vector3(-0.14, 0.18, 0.96), s * 0.68);
+            this.bendWorld("mixamorig:RightForeArm", "mixamorig:RightHand", new Vector3(0.76, 0.56, 0.30), s * (1.12 + breathe));
+            this.bendWorld("mixamorig:LeftArm", "mixamorig:LeftForeArm", new Vector3(0.52, 0.16, 0.84), s * 0.58);
+            this.bendWorld("mixamorig:LeftForeArm", "mixamorig:LeftHand", new Vector3(0.28, 0.24, 0.92), s * 0.48);
         } else if (this.current === "mic_hold") {
             // Confident singer holding mic near mouth, swaying with smooth stage presence.
             const sway = Math.sin(t * 2.1);
@@ -692,64 +791,82 @@ export class XiaoLiuDirector {
         // Real-time syllable visemes (a / o / e / u / i / m) + expression shapes.
         let mouthY = 1.0;
         let mouthZ = 1.0;
+        let mouthPucker = 0;
         let smileCurve = 0;
         let jawDrop = 0;
         let browArch = 1.0;
 
-        const visemeShapes = (v: XiaoLiuViseme): [number, number, number, number] => {
-            if (v === "a") { return [1.28, 0.99, 0.000, -0.0025]; }
-            if (v === "o") { return [1.24, 0.84, 0.000, -0.0020]; }
-            if (v === "e") { return [1.18, 1.05, 0.0005, -0.0015]; }
-            if (v === "i") { return [1.08, 1.08, 0.0010, 0.0000]; }
-            if (v === "u") { return [1.14, 0.82, 0.000, -0.0015]; }
-            if (v === "m") { return [0.90, 0.97, 0.000, 0.0000]; }
-            return [1.0, 1.0, 0.0, 0.0];
+        // Distinct yet restrained viseme tuples: [openY, widthZ, cornerCurve, jawDrop, lipPuckerX]
+        const visemeShapes = (v: XiaoLiuViseme): [number, number, number, number, number] => {
+            if (v === "a") { return [1.36, 0.96, 0.0000, -0.0032, 0.0004]; }
+            if (v === "o") { return [1.22, 0.78, -0.0005, -0.0022, 0.0020]; }
+            if (v === "e") { return [1.16, 1.09, 0.0004, -0.0014, -0.0004]; }
+            if (v === "i") { return [0.98, 1.12, 0.0006, -0.0002, -0.0005]; }
+            if (v === "u") { return [1.06, 0.74, -0.0004, -0.0012, 0.0022]; }
+            if (v === "m") { return [0.82, 0.94, 0.0000, 0.0002, 0.0006]; }
+            return [1.00, 1.00, 0.0000, 0.0000, 0.0000];
         };
 
         const isTalking = this.speaking || this.current === "talk";
+        // Smoothly ease in/out of speaking posture so toggling Speak/Talk never snaps.
+        const targetTalkBlend = isTalking ? 1.0 : 0.0;
+        this.talkBlend += (targetTalkBlend - this.talkBlend) * Math.min(1, dt * 10.0);
+        // Counteract the baked upward smile arc (~9mm corner rise in rest geometry) smoothly when speaking.
+        const talkFlatten = -0.0055 * this.talkBlend;
         if (this.manualViseme !== undefined) {
-            const [vy, vz, vc, vd] = visemeShapes(this.manualViseme);
+            const [vy, vz, vc, vd, vp] = visemeShapes(this.manualViseme);
             mouthY = vy;
             mouthZ = vz;
-            smileCurve = vc;
+            smileCurve = vc + talkFlatten;
             jawDrop = vd;
+            mouthPucker = vp;
         } else if (isTalking) {
-            // Smooth natural speaking syllable sequence with brief breath pauses.
-            const seq: XiaoLiuViseme[] = ["a", "e", "m", "o", "i", "a", "u", "e", "o", "m", "rest", "a", "i", "o", "e", "m"];
-            const rate = 5.4;
-            const idx = Math.floor(t * rate) % seq.length;
+            // Varied conversational syllable sequence with natural short breath pauses.
+            const seq: XiaoLiuViseme[] = [
+                "a", "e", "m", "o", "u", "i", "rest",
+                "a", "o", "e", "m", "i", "u", "a",
+                "m", "e", "o", "rest", "i", "a",
+            ];
+            const rate = 4.6;
+            const phrase = t * rate;
+            const idx = Math.floor(phrase) % seq.length;
             const next = (idx + 1) % seq.length;
-            const f = (t * rate) - Math.floor(t * rate);
+            const f = phrase - Math.floor(phrase);
             const k = f * f * (3 - 2 * f);
-            const [y0, z0, c0, d0] = visemeShapes(seq[idx]);
-            const [y1, z1, c1, d1] = visemeShapes(seq[next]);
-            mouthY = y0 + (y1 - y0) * k;
-            mouthZ = z0 + (z1 - z0) * k;
-            smileCurve = c0 + (c1 - c0) * k;
-            jawDrop = d0 + (d1 - d0) * k;
-            browArch = 1.06 + 0.10 * Math.sin(t * 3.1);
+            const [y0, z0, c0, d0, p0] = visemeShapes(seq[idx]);
+            const [y1, z1, c1, d1, p1] = visemeShapes(seq[next]);
+            mouthY = 1.0 + (y0 + (y1 - y0) * k - 1.0) * this.talkBlend;
+            mouthZ = 1.0 + (z0 + (z1 - z0) * k - 1.0) * this.talkBlend;
+            smileCurve = (c0 + (c1 - c0) * k) * this.talkBlend + talkFlatten;
+            jawDrop = (d0 + (d1 - d0) * k) * this.talkBlend;
+            mouthPucker = (p0 + (p1 - p0) * k) * this.talkBlend;
+            // Subtle eyebrow lift tied gently to vowel openness rather than bobbing independently.
+            const talkOpen = Math.max(0, mouthY - 1.0);
+            browArch = 1.02 + talkOpen * 0.16 + 0.03 * Math.sin(t * 2.2);
         }
 
+        const smileScale = 1.0 - 0.55 * this.talkBlend;
         if (this.expr === "smile") {
             mouthZ *= 1.12;
             mouthY *= 1.08;
-            smileCurve += 0.0035;
+            smileCurve += 0.0035 * smileScale;
             browArch = Math.max(browArch, 1.12);
         } else if (this.expr === "happy") {
             mouthZ *= 1.16;
             mouthY = Math.max(mouthY, 1.32);
             jawDrop = -0.003;
-            smileCurve += 0.005;
+            smileCurve += 0.005 * smileScale;
             browArch = Math.max(browArch, 1.18);
         } else if (this.expr === "wink") {
             mouthZ *= 1.12;
             mouthY *= 1.08;
-            smileCurve += 0.004;
+            smileCurve += 0.004 * smileScale;
             browArch = Math.max(browArch, 1.12);
         } else if (this.expr === "surprised") {
             mouthY = Math.max(mouthY, 1.48);
             mouthZ *= 0.78;
             jawDrop = -0.005;
+            mouthPucker = 0.0018;
             smileCurve = 0;
             browArch = Math.max(browArch, 1.28);
         } else if (this.expr === "sad") {
@@ -766,14 +883,16 @@ export class XiaoLiuDirector {
             this.rotateWorldAxis("mixamorig:Head", axisX, 0.08);
         }
 
-        // ONE shared displacement function applied identically at the lip boundary on BOTH
+        // ONE shared 3D displacement function applied identically at the lip boundary on BOTH
         // `tripo_part_35` (lips) and `tripo_part_4` (face) so the lips stay permanently fused to the skin.
-        const mouthDisp = (ry: number, rz: number): [number, number] => {
+        const mouthDisp = (ry: number, rz: number): [number, number, number] => {
             const corner = Math.min(1, Math.abs(rz) / 0.036);
             const relY = ry - this.mouthCenterY;
+            const centerBoost = 1 - 0.55 * corner * corner;
+            const dx = mouthPucker * centerBoost;
             const dy = jawDrop * (relY < 0 ? 1.0 : 0.35) + relY * (mouthY - 1.0) + smileCurve * corner * corner;
             const dz = rz * (mouthZ - 1.0);
-            return [dy, dz];
+            return [dx, dy, dz];
         };
 
         if (this.faceMesh !== undefined && this.faceRest !== undefined) {
@@ -783,17 +902,28 @@ export class XiaoLiuDirector {
                     const rx = this.faceRest[i * 3];
                     const ry = this.faceRest[i * 3 + 1];
                     const rz = this.faceRest[i * 3 + 2];
-                    if (rx > 0.025 && ry > 0.635 && ry < 0.712 && Math.abs(rz) < 0.088) {
-                        // Weight = 1.0 right at the mouth rim, decaying smoothly into cheeks & chin,
-                        // and clamped strictly to 0 near the nose base so skin under the nose never tears open.
-                        const distY = Math.max(0, Math.abs(ry - this.mouthCenterY) - 0.008);
-                        const distZ = Math.max(0, Math.abs(rz) - 0.034);
-                        const d = Math.hypot(distY / 0.040, distZ / 0.048);
+                    if (rx > 0.025 && ry > 0.635 && ry < 0.738 && Math.abs(rz) < 0.092) {
+                        // Track the curved rest mouth rim so corners stay at w = 1.0 (no tear when flattening),
+                        // decay smoothly to 0 before the lower eyelids (y ≈ 0.743), and only guard the nose base (|z| < ~0.022).
+                        const corner = Math.min(1, Math.abs(rz) / 0.036);
+                        const rimCenterY = 0.6911 + 0.0085 * corner * corner;
+                        const distY = Math.max(0, Math.abs(ry - rimCenterY) - 0.0065);
+                        const distZ = Math.max(0, Math.abs(rz) - 0.038);
+                        const ySpread = ry > rimCenterY ? 0.032 : 0.044;
+                        const d = Math.hypot(distY / ySpread, distZ / 0.052);
                         const k = Math.max(0, 1 - d);
-                        const noseGuard = Math.max(0, Math.min(1, (0.712 - ry) / 0.016));
+                        const noseSpan = 1 - Math.max(0, Math.min(1, (Math.abs(rz) - 0.020) / 0.012));
+                        const underNose = Math.max(0, Math.min(1, (0.7125 - ry) / 0.014));
+                        const noseGuard = 1 - noseSpan * (1 - underNose);
                         const w = k * k * (3 - 2 * k) * noseGuard;
-                        const [mdy, mdz] = mouthDisp(ry, rz);
-                        pos.setXYZ(i, rx, ry + mdy * w, rz + mdz * w);
+                        const [mdx, mdy, mdz] = mouthDisp(ry, rz);
+                        // Gentle secondary face linkage: subtle chin drop on open vowels & tiny cheek lift on wide vowels.
+                        const cheekMask = Math.max(0, Math.min(1, (Math.abs(rz) - 0.024) / 0.028)) * k * noseGuard;
+                        const wideAmt = Math.max(-0.08, Math.min(0.14, mouthZ - 1.0));
+                        const cheekDy = wideAmt * 0.0045 * cheekMask;
+                        const chinMask = ry < 0.688 ? Math.max(0, Math.min(1, (ry - 0.640) / 0.042)) : 0;
+                        const chinDy = jawDrop * 0.35 * chinMask * (1 - w);
+                        pos.setXYZ(i, rx + mdx * w, ry + mdy * w + cheekDy + chinDy, rz + mdz * w);
                     } else {
                         pos.setXYZ(i, rx, ry, rz);
                     }
@@ -809,8 +939,8 @@ export class XiaoLiuDirector {
                     const rx = this.mouthRest[i * 3];
                     const ry = this.mouthRest[i * 3 + 1];
                     const rz = this.mouthRest[i * 3 + 2];
-                    const [mdy, mdz] = mouthDisp(ry, rz);
-                    pos.setXYZ(i, rx, ry + mdy, rz + mdz);
+                    const [mdx, mdy, mdz] = mouthDisp(ry, rz);
+                    pos.setXYZ(i, rx + mdx, ry + mdy, rz + mdz);
                 }
                 pos.needsUpdate = true;
             }
