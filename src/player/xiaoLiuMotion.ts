@@ -369,12 +369,14 @@ export class XiaoLiuDirector {
         const blend = Math.min(1, a / 0.44);
         const s = Easing.CubicInOut(blend);
 
-        // Smoothly turn character to face walk/run direction (-X left, +X right), or back to front (+Z).
+        // Turn slightly toward the screen (+Z) when walking/running left or right so the body reads
+        // clearly sideways while head/neck naturally face the user (avoiding a 270° wrap from -PI/2 to +PI).
         const isLeft = this.current === "walk_left" || this.current === "run_left";
         const isRight = this.current === "walk_right" || this.current === "run_right";
         const isRun = this.current === "run_left" || this.current === "run_right";
         const isWalk = this.current === "walk_left" || this.current === "walk_right";
-        const targetYaw = isLeft ? Math.PI : isRight ? 0 : this.baseYaw;
+        const sideTurn = 0.52; // ~30° toward camera from pure side profile
+        const targetYaw = isLeft ? -Math.PI + sideTurn : isRight ? -sideTurn : this.baseYaw;
         this.curYaw += (targetYaw - this.curYaw) * Math.min(1, dt * 8.5);
         this.model.rotation.y = this.curYaw;
         // Reset vertical bounce smoothly when idle.
@@ -398,8 +400,8 @@ export class XiaoLiuDirector {
         const FWD = new Vector3(0, 0, 1);
         const OUT_R = new Vector3(-0.7, 0.3, 0.6);
         const OUT_L = new Vector3(0.7, 0.3, 0.6);
-        // Local model forward axis in world space (for side walk/run cycles).
-        const moveDir = new Vector3(isLeft ? -1 : isRight ? 1 : 0, 0, isLeft || isRight ? 0 : 1);
+        // Local model forward axis in world space (tracks current body yaw so knees & hips never twist).
+        const moveDir = new Vector3(Math.cos(this.curYaw), 0, -Math.sin(this.curYaw)).normalize();
 
         if (this.current === "wave") {
             // Viewer-left arm = character's right arm: raise up & wave cheerfully.
@@ -550,12 +552,16 @@ export class XiaoLiuDirector {
                 this.rotateWorldAxis("mixamorig:Spine", axisZ, s * twist * 0.024);
                 this.rotateWorldAxis("mixamorig:Head", axisY, s * armPhase * 0.06);
             } else {
-                // Proud, relaxed posture with smooth hip-to-shoulder counter-rotation & steady head gaze.
+                // Proud, relaxed posture with hip-to-shoulder counter-rotation while keeping face directed toward the viewer (+Z).
                 const sideSign = isLeft ? 1 : -1;
+                const chestTurn = sideSign * 0.21;
+                const neckTurn = sideSign * 0.38;
+                const headTurn = sideSign * 0.46;
                 this.rotateWorldAxis("mixamorig:Spine", axisZ, sideSign * lean * s);
-                this.rotateWorldAxis("mixamorig:Spine1", axisY, s * -armPhase * (isRun ? 0.11 : 0.095));
+                this.rotateWorldAxis("mixamorig:Spine1", axisY, s * (chestTurn - armPhase * (isRun ? 0.08 : 0.07)));
                 this.rotateWorldAxis("mixamorig:Spine1", axisX, s * twist * 0.022);
-                this.rotateWorldAxis("mixamorig:Head", axisY, s * armPhase * (isRun ? 0.06 : 0.075));
+                this.rotateWorldAxis("mixamorig:Neck", axisY, s * neckTurn);
+                this.rotateWorldAxis("mixamorig:Head", axisY, s * (headTurn + armPhase * (isRun ? 0.04 : 0.05)));
                 this.rotateWorldAxis("mixamorig:Head", axisZ, sideSign * -lean * 0.5 * s);
                 this.rotateWorldAxis("mixamorig:Head", axisX, s * Math.cos(phaseRad * 2) * 0.014);
             }
